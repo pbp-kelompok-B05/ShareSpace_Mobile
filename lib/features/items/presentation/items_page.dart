@@ -61,8 +61,19 @@ class _ItemsPageState extends State<ItemsPage> {
         service: _service,
         // Barang diubah dari halaman detail: segarkan daftar di belakangnya.
         onChanged: _reload,
+        onDeleted: _onDeleted,
       ),
     ));
+  }
+
+  /// Barang dihapus dari halaman detail: segarkan daftar dan beri tahu user.
+  void _onDeleted(Item item) {
+    _reload();
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text('Barang "${item.name}" dihapus.')),
+      );
   }
 
   /// Buka form tambah barang; muat ulang daftar bila berhasil disimpan.

@@ -40,6 +40,7 @@ class ItemDetailPage extends StatefulWidget {
     required this.item,
     required this.service,
     this.onChanged,
+    this.onDeleted,
   });
 
   /// Data awal dari daftar katalog.
@@ -49,6 +50,9 @@ class ItemDetailPage extends StatefulWidget {
   /// Dipanggil setelah barang berhasil diubah, agar daftar bisa disegarkan.
   final VoidCallback? onChanged;
 
+  /// Dipanggil setelah barang berhasil dihapus, sebelum halaman ini menutup.
+  final ValueChanged<Item>? onDeleted;
+
   @override
   State<ItemDetailPage> createState() => _ItemDetailPageState();
 }
@@ -56,6 +60,7 @@ class ItemDetailPage extends StatefulWidget {
 class _ItemDetailPageState extends State<ItemDetailPage> {
   late Item _item = widget.item;
   bool _refreshing = false;
+  bool _deleting = false;
   ApiException? _error;
 
   @override
@@ -89,10 +94,69 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
 
   bool get _notFound => _error?.statusCode == 404;
 
+  Future<bool> _confirmDelete() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Hapus barang?'),
+        content: Text('Barang "${_item.name}" akan dihapus dari katalog.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Batal'),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
+  }
+
+  /// Konfirmasi, lalu hapus di server. Daftar baru berubah setelah server
+  /// menjawab sukses (204); gagal tetap di halaman ini dengan alasannya.
+  Future<void> _delete() async {
+    if (_deleting) return;
+    if (!await _confirmDelete() || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    setState(() => _deleting = true);
+    try {
+      await widget.service.deleteItem(_item.id);
+      if (!mounted) return;
+      widget.onDeleted?.call(_item);
+      navigator.pop();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _deleting = false);
+      if (e.statusCode == 404) {
+        // Sudah terhapus di tempat lain (mis. situs web): segarkan daftar.
+        widget.onChanged?.call();
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(content: Text('Barang ini sudah tidak ada.')),
+          );
+        navigator.pop();
+        return;
+      }
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
   Future<void> _edit() async {
-    final saved = await Navigator.of(context).push<Item>(MaterialPageRoute(
-      builder: (_) => ItemFormPage(service: widget.service, item: _item),
-    ));
+    final saved = await Navigator.of(context).push<Item>(
+      MaterialPageRoute(
+        builder: (_) => ItemFormPage(service: widget.service, item: _item),
+      ),
+    );
     if (saved == null || !mounted) return;
     setState(() => _item = saved);
     widget.onChanged?.call();
@@ -103,21 +167,32 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Detail Barang'),
-        actions: [
-          // Barang yang sedang dipinjam tidak bisa diedit; alasannya ada di
-          // keterangan di bawah. Server tetap yang memutuskan (403).
-          if (!_notFound && _item.isAvailable)
-            IconButton(
-              tooltip: 'Edit barang',
-              icon: const Icon(Icons.edit_outlined),
-              onPressed: _edit,
-            ),
-        ],
+    // Tahan tombol kembali selama penghapusan berjalan.
+    return PopScope(
+      canPop: !_deleting,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Detail Barang'),
+          actions: [
+            // Barang yang sedang dipinjam tidak bisa diedit atau dihapus;
+            // alasannya ada di keterangan di bawah. Server tetap yang
+            // memutuskan (403).
+            if (!_notFound && _item.isAvailable) ...[
+              IconButton(
+                tooltip: 'Edit barang',
+                icon: const Icon(Icons.edit_outlined),
+                onPressed: _deleting ? null : _edit,
+              ),
+              IconButton(
+                tooltip: 'Hapus barang',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: _deleting ? null : _delete,
+              ),
+            ],
+          ],
+        ),
+        body: _notFound ? const _NotFoundView() : _buildContent(),
       ),
-      body: _notFound ? const _NotFoundView() : _buildContent(),
     );
   }
 
@@ -127,7 +202,9 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
         // Ruang tetap agar tata letak tidak bergeser saat indikator muncul.
         SizedBox(
           height: 4,
-          child: _refreshing ? const LinearProgressIndicator() : null,
+          child: (_refreshing || _deleting)
+              ? const LinearProgressIndicator()
+              : null,
         ),
         if (_error != null)
           _ErrorBanner(message: _error!.message, onRetry: _refresh),
@@ -139,11 +216,7 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
                 tag: itemImageHeroTag(_item.id),
                 child: AspectRatio(
                   aspectRatio: 4 / 3,
-                  child: ItemImage(
-                    item: _item,
-                    iconSize: 72,
-                    borderRadius: 12,
-                  ),
+                  child: ItemImage(item: _item, iconSize: 72, borderRadius: 12),
                 ),
               );
               final info = _ItemInfo(item: _item);
@@ -163,11 +236,7 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
                           )
                         : Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              image,
-                              const SizedBox(height: 16),
-                              info,
-                            ],
+                            children: [image, const SizedBox(height: 16), info],
                           ),
                   ),
                 ),
@@ -195,8 +264,9 @@ class _ItemInfo extends StatelessWidget {
       children: [
         Text(
           item.name,
-          style: theme.textTheme.headlineSmall
-              ?.copyWith(fontWeight: FontWeight.w700),
+          style: theme.textTheme.headlineSmall?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
         ),
         const SizedBox(height: 8),
         Wrap(
