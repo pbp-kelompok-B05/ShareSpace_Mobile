@@ -1,0 +1,317 @@
+import 'package:flutter/material.dart';
+
+import '../data/item.dart';
+import '../data/item_service.dart';
+import 'item_widgets.dart';
+
+const _monthNames = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+];
+
+/// Tanggal bahasa Indonesia, mis. `1 November 2026`.
+String formatDate(DateTime date) =>
+    '${date.day} ${_monthNames[date.month - 1]} ${date.year}';
+
+/// Lebar minimum (dp) untuk tata letak dua kolom (foto di samping teks).
+const double _wideLayoutBreakpoint = 600;
+
+/// Halaman detail satu barang.
+///
+/// Data dari daftar langsung ditampilkan, lalu dimuat ulang dari
+/// `GET /api/v1/items/{id}/` supaya status terbaru (mis. sudah dipinjam)
+/// akurat. Selama memuat tampil indikator tipis; jika gagal tampil pesan
+/// dengan tombol coba lagi; jika 404 (barang sudah dihapus) tampil halaman
+/// "tidak ditemukan".
+class ItemDetailPage extends StatefulWidget {
+  const ItemDetailPage({super.key, required this.item, required this.service});
+
+  /// Data awal dari daftar katalog.
+  final Item item;
+  final ItemService service;
+
+  @override
+  State<ItemDetailPage> createState() => _ItemDetailPageState();
+}
+
+class _ItemDetailPageState extends State<ItemDetailPage> {
+  late Item _item = widget.item;
+  bool _refreshing = false;
+  ApiException? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  /// Ambil data terbaru. `async`/`await` menjeda fungsi sampai Future selesai
+  /// tanpa memblokir UI; `mounted` dicek karena halaman bisa ditutup saat menunggu.
+  Future<void> _refresh() async {
+    setState(() {
+      _refreshing = true;
+      _error = null;
+    });
+    try {
+      final fresh = await widget.service.fetchItem(widget.item.id);
+      if (!mounted) return;
+      setState(() {
+        _item = fresh;
+        _refreshing = false;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e;
+        _refreshing = false;
+      });
+    }
+  }
+
+  bool get _notFound => _error?.statusCode == 404;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Detail Barang')),
+      body: _notFound ? const _NotFoundView() : _buildContent(),
+    );
+  }
+
+  Widget _buildContent() {
+    return Column(
+      children: [
+        // Ruang tetap agar tata letak tidak bergeser saat indikator muncul.
+        SizedBox(
+          height: 4,
+          child: _refreshing ? const LinearProgressIndicator() : null,
+        ),
+        if (_error != null)
+          _ErrorBanner(message: _error!.message, onRetry: _refresh),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final wide = constraints.maxWidth >= _wideLayoutBreakpoint;
+              final image = Hero(
+                tag: itemImageHeroTag(_item.id),
+                child: AspectRatio(
+                  aspectRatio: 4 / 3,
+                  child: ItemImage(
+                    item: _item,
+                    iconSize: 72,
+                    borderRadius: 12,
+                  ),
+                ),
+              );
+              final info = _ItemInfo(item: _item);
+              return SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 960),
+                    child: wide
+                        ? Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(flex: 5, child: image),
+                              const SizedBox(width: 24),
+                              Expanded(flex: 6, child: info),
+                            ],
+                          )
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              image,
+                              const SizedBox(height: 16),
+                              info,
+                            ],
+                          ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ItemInfo extends StatelessWidget {
+  const _ItemInfo({required this.item});
+
+  final Item item;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final created = item.createdAt;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          item.name,
+          style: theme.textTheme.headlineSmall
+              ?.copyWith(fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            AvailabilityBadge(isAvailable: item.isAvailable),
+            if (item.isVerified)
+              const Chip(
+                avatar: Icon(Icons.verified, size: 18),
+                label: Text('Terverifikasi'),
+                visualDensity: VisualDensity.compact,
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Text(
+          '${item.categoryDisplay} · ${item.conditionDisplay}',
+          style: theme.textTheme.bodyMedium?.copyWith(color: muted),
+        ),
+        const SizedBox(height: 16),
+        Text(item.description, style: theme.textTheme.bodyLarge),
+        const SizedBox(height: 16),
+        const Divider(),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Icon(Icons.person_outline, size: 20, color: muted),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Pemilik: ${item.owner.username}',
+                style: theme.textTheme.bodyMedium,
+              ),
+            ),
+          ],
+        ),
+        if (created != null) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Icon(Icons.calendar_today_outlined, size: 20, color: muted),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Ditambahkan ${formatDate(created.toLocal())}',
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ),
+            ],
+          ),
+        ],
+        if (!item.isAvailable) ...[
+          const SizedBox(height: 16),
+          const _BorrowedNotice(),
+        ],
+      ],
+    );
+  }
+}
+
+/// Alasan aksi ubah/hapus tidak tersedia saat barang sedang dipinjam.
+class _BorrowedNotice extends StatelessWidget {
+  const _BorrowedNotice();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      color: scheme.secondaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.info_outline, color: scheme.onSecondaryContainer),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                'Barang ini sedang dipinjam, jadi belum bisa diedit atau dihapus.',
+                style: TextStyle(color: scheme.onSecondaryContainer),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ErrorBanner extends StatelessWidget {
+  const _ErrorBanner({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      color: scheme.errorContainer,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Row(
+        children: [
+          Icon(Icons.cloud_off, color: scheme.onErrorContainer),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'Gagal memuat data terbaru. $message',
+              style: TextStyle(color: scheme.onErrorContainer),
+            ),
+          ),
+          TextButton(onPressed: onRetry, child: const Text('Coba lagi')),
+        ],
+      ),
+    );
+  }
+}
+
+class _NotFoundView extends StatelessWidget {
+  const _NotFoundView();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    // Scroll agar aman dari overflow di layar pendek atau font besar.
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.search_off, size: 56, color: scheme.onSurfaceVariant),
+            const SizedBox(height: 12),
+            const Text(
+              'Barang tidak ditemukan atau sudah dihapus.',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Kembali ke katalog'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

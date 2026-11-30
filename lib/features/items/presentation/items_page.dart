@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/item.dart';
 import '../data/item_service.dart';
 import 'item_card.dart';
+import 'item_detail_page.dart';
 import 'items_filter_bar.dart';
 
 /// Halaman Katalog (Modul 2): daftar barang dari web service Django.
@@ -51,6 +52,12 @@ class _ItemsPageState extends State<ItemsPage> {
   }
 
   void _reload() => _apply(_filter);
+
+  void _openDetail(Item item) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => ItemDetailPage(item: item, service: _service),
+    ));
+  }
 
   Future<void> _refresh() async {
     final next = _load(_filter);
@@ -116,7 +123,10 @@ class _ItemsPageState extends State<ItemsPage> {
             padding: const EdgeInsets.all(16),
             itemCount: items.length,
             separatorBuilder: (_, _) => const SizedBox(height: 12),
-            itemBuilder: (_, i) => ItemCard(item: items[i]),
+            itemBuilder: (_, i) => ItemCard(
+              item: items[i],
+              onTap: () => _openDetail(items[i]),
+            ),
           ),
         );
       },
