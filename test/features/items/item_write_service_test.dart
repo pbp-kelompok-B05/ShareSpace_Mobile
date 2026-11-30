@@ -252,6 +252,102 @@ void main() {
     });
   });
 
+  group('deleteItem', () {
+    test('DELETE ke detail; 204 tanpa body dianggap sukses', () async {
+      late http.Request sent;
+      final service = _service((request) async {
+        sent = request;
+        return http.Response('', 204);
+      });
+
+      await service.deleteItem(5);
+
+      expect(sent.method, 'DELETE');
+      expect(sent.url.path, '/api/v1/items/5/');
+    });
+
+    test('menyertakan header dari writeHeaders (cookie dan CSRF)', () async {
+      late Map<String, String> headers;
+      final service = _service(
+        (request) async {
+          headers = request.headers;
+          return http.Response('', 204);
+        },
+        writeHeaders: () async => {'X-CSRFToken': 'xyz'},
+      );
+
+      await service.deleteItem(5);
+
+      expect(headers['X-CSRFToken'], 'xyz');
+    });
+
+    test('status 200 bukan hasil yang diharapkan untuk DELETE', () async {
+      final service = _service((_) async => _json({}, 200));
+
+      final error = await _failure(() => service.deleteItem(5));
+
+      expect(error.statusCode, 200);
+    });
+
+    test('403 barang dipinjam memakai detail dari server', () async {
+      final service = _service((_) async => _json({
+            'detail':
+                'Barang sedang dipinjam sehingga tidak dapat diubah atau dihapus.',
+          }, 403));
+
+      final error = await _failure(() => service.deleteItem(5));
+
+      expect(error.statusCode, 403);
+      expect(error.message, contains('sedang dipinjam'));
+    });
+
+    test('403 bukan pemilik memakai detail dari server', () async {
+      final service = _service((_) async => _json({
+            'detail':
+                'Hanya pemilik barang atau admin yang dapat mengubah barang ini.',
+          }, 403));
+
+      final error = await _failure(() => service.deleteItem(5));
+
+      expect(error.message, contains('Hanya pemilik barang'));
+    });
+
+    test('403 anonim menjadi pesan login', () async {
+      final service = _service((_) async => _json({
+            'detail': 'Authentication credentials were not provided.',
+          }, 403));
+
+      final error = await _failure(() => service.deleteItem(5));
+
+      expect(error.message, 'Silakan login terlebih dahulu.');
+    });
+
+    test('404, 405, dan 429', () async {
+      final gone = _service((_) async =>
+          _json({'detail': 'No Item matches the given query.'}, 404));
+      final notAllowed = _service((_) async => http.Response('', 405));
+      final limited = _service((_) async => http.Response('', 429));
+
+      final notFound = await _failure(() => gone.deleteItem(5));
+      expect(notFound.statusCode, 404);
+      expect(notFound.message, 'Data tidak ditemukan.');
+      expect((await _failure(() => notAllowed.deleteItem(5))).message,
+          'Tindakan ini tidak diizinkan.');
+      expect((await _failure(() => limited.deleteItem(5))).message,
+          contains('Terlalu banyak permintaan'));
+    });
+
+    test('gangguan jaringan menjadi ApiException', () async {
+      final service = _service(
+        (_) async => throw http.ClientException('putus'),
+      );
+
+      final error = await _failure(() => service.deleteItem(5));
+
+      expect(error.message, contains('Tidak dapat terhubung'));
+    });
+  });
+
   test('request baca tidak memanggil writeHeaders', () async {
     var called = false;
     final service = _service(

@@ -145,6 +145,12 @@ class ItemService {
     return _parseItem(data);
   }
 
+  /// DELETE /api/v1/items/{id}/ (pemilik atau admin, barang tidak sedang
+  /// dipinjam). Soft delete di server; sukses berupa 204 tanpa body.
+  Future<void> deleteItem(int id) async {
+    await _send('DELETE', _detailUri(id), okStatuses: const {204});
+  }
+
   Item _parseItem(Object? data) {
     try {
       return Item.fromJson(data as Map<String, dynamic>);
@@ -175,6 +181,7 @@ class ItemService {
       final Future<http.Response> call = switch (method) {
         'POST' => _client.post(uri, headers: headers, body: encoded),
         'PATCH' => _client.patch(uri, headers: headers, body: encoded),
+        'DELETE' => _client.delete(uri, headers: headers),
         _ => _client.get(uri, headers: headers),
       };
       response = await call.timeout(_timeout);
@@ -199,6 +206,8 @@ class ItemService {
         statusCode: response.statusCode,
       );
     }
+    // 204 No Content tidak punya body; jangan di-decode.
+    if (response.statusCode == 204) return null;
     try {
       return jsonDecode(utf8.decode(response.bodyBytes));
     } on FormatException {
