@@ -88,6 +88,32 @@ class ItemService {
   Future<List<Item>> fetchItems([ItemFilter filter = const ItemFilter()]) async {
     final uri = Uri.parse('$_baseUrl${ApiConfig.itemsPath}')
         .replace(queryParameters: filter.toQuery());
+    final data = await _getJson(uri);
+    try {
+      return (data as List<dynamic>)
+          .map((e) => Item.fromJson(e as Map<String, dynamic>))
+          .toList(growable: false);
+    } on Object {
+      throw const ApiException('Respons server tidak dapat dibaca.');
+    }
+  }
+
+  /// GET /api/v1/items/{id}/ (publik, respons berupa satu objek JSON).
+  /// Barang yang sudah dihapus menghasilkan 404.
+  Future<Item> fetchItem(int id) async {
+    final data = await _getJson(
+      Uri.parse('$_baseUrl${ApiConfig.itemsPath}$id/'),
+    );
+    try {
+      return Item.fromJson(data as Map<String, dynamic>);
+    } on Object {
+      throw const ApiException('Respons server tidak dapat dibaca.');
+    }
+  }
+
+  /// GET [uri], periksa status 200, lalu kembalikan JSON hasil decode.
+  /// Semua kegagalan dijadikan [ApiException] dengan pesan siap tampil.
+  Future<Object?> _getJson(Uri uri) async {
     final http.Response response;
     try {
       response = await _client.get(uri, headers: {
@@ -112,11 +138,8 @@ class ItemService {
       );
     }
     try {
-      final data = jsonDecode(utf8.decode(response.bodyBytes)) as List<dynamic>;
-      return data
-          .map((e) => Item.fromJson(e as Map<String, dynamic>))
-          .toList(growable: false);
-    } on Object {
+      return jsonDecode(utf8.decode(response.bodyBytes));
+    } on FormatException {
       throw const ApiException('Respons server tidak dapat dibaca.');
     }
   }

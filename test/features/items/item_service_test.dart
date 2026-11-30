@@ -145,4 +145,70 @@ void main() {
       );
     });
   });
+  group('ItemService.fetchItem', () {
+    test('memanggil endpoint detail dan mengurai satu objek', () async {
+      late Uri requested;
+      final service = _service((request) async {
+        requested = request.url;
+        return _json(sampleItemJson(id: 42));
+      });
+
+      final item = await service.fetchItem(42);
+
+      expect(requested.path, '/api/v1/items/42/');
+      expect(item.id, 42);
+      expect(item.name, 'Tenda Dome');
+    });
+
+    test('404 memakai pesan detail dari server', () async {
+      final service = _service(
+        (_) async => _json({'detail': 'Tidak ditemukan.'}, 404),
+      );
+
+      await expectLater(
+        service.fetchItem(1),
+        throwsA(isA<ApiException>()
+            .having((e) => e.statusCode, 'statusCode', 404)
+            .having((e) => e.message, 'message', 'Tidak ditemukan.')),
+      );
+    });
+
+    test('404 tanpa body JSON memakai pesan umum', () async {
+      final service = _service((_) async => http.Response('<html>', 404));
+
+      await expectLater(
+        service.fetchItem(1),
+        throwsA(isA<ApiException>()
+            .having((e) => e.message, 'message', 'Data tidak ditemukan.')),
+      );
+    });
+
+    test('body 200 berupa array menjadi ApiException', () async {
+      final service = _service((_) async => _json([sampleItemJson()]));
+
+      await expectLater(
+        service.fetchItem(1),
+        throwsA(isA<ApiException>().having(
+            (e) => e.message, 'message', 'Respons server tidak dapat dibaca.')),
+      );
+    });
+
+    test('body bukan JSON menjadi ApiException', () async {
+      final service = _service((_) async => http.Response('bukan json', 200));
+
+      await expectLater(service.fetchItem(1), throwsA(isA<ApiException>()));
+    });
+
+    test('gangguan jaringan menjadi ApiException', () async {
+      final service = _service(
+        (_) async => throw http.ClientException('putus'),
+      );
+
+      await expectLater(
+        service.fetchItem(1),
+        throwsA(isA<ApiException>()
+            .having((e) => e.message, 'message', contains('Tidak dapat'))),
+      );
+    });
+  });
 }
