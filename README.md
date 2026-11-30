@@ -164,6 +164,49 @@ Kedua endpoint berdasarkan `username` mengembalikan `404` jika pengguna tidak di
 | `GET`, `POST` | `/api-auth/login/` | Publik | Route login sesi bawaan *Browsable API* DRF (bukan endpoint JSON untuk Flutter). |
 | `POST` | `/api-auth/logout/` | Pengguna login | Route logout sesi bawaan *Browsable API* DRF (bukan endpoint JSON untuk Flutter). |
 
+## Modul 2: Katalog & Manajemen Barang (Flutter)
+
+Penanggung jawab: Matthew Raeann Alexandra. Kode ada di `lib/features/items/`, test di `test/features/items/`. Data barang tetap berada di web; app hanya memanggil endpoint DRF Modul 2 di atas.
+
+### Fitur
+
+| Fitur | Endpoint yang dipanggil | Keterangan |
+| --- | --- | --- |
+| Katalog | `GET /api/v1/items/` | Daftar barang, tarik untuk menyegarkan. Pencarian (jeda 400 ms setelah ketikan terakhir), chip kategori, serta filter kondisi, hanya yang tersedia, dan urutan di bottom sheet. Filter diproses oleh server. |
+| Detail barang | `GET /api/v1/items/<id>/` | Data dari daftar langsung tampil, lalu dimuat ulang dari server. Tata letak dua kolom pada layar lebar. |
+| Tambah dan edit barang | `POST /api/v1/items/`, `PATCH /api/v1/items/<id>/` | Validasi di klien (nama 3-100, deskripsi 20-1000, URL foto http/https maksimal 500 karakter). Error 400 dari server ditampilkan di bawah field yang bersangkutan. |
+| Hapus barang | `DELETE /api/v1/items/<id>/` | Dialog konfirmasi. Penghapusan bersifat soft delete di backend. |
+| Barang Saya | `GET /api/v1/items/mine/` | Tab di halaman katalog, memakai filter yang sama. |
+
+Aturan yang tercermin di UI (backend tetap yang memutuskan):
+
+- Status dipinjam hanya ditampilkan sebagai badge; pemilik tidak bisa mengubahnya.
+- Barang yang sedang dipinjam tidak bisa diedit atau dihapus: tombolnya disembunyikan dan alasannya ditampilkan.
+- Foto memakai `image_url` (opsional, tanpa unggah file). Jika kosong atau gagal dimuat, tampil ikon pengganti per kategori.
+- Setiap pemanggilan jaringan punya keadaan memuat, error dengan tombol coba lagi, dan data kosong. Respons 403, 404, 405, 429, dan gangguan jaringan diterjemahkan menjadi pesan berbahasa Indonesia.
+
+### Struktur kode
+
+```text
+lib/features/items/
+  data/            model Item, ItemDraft + validator, pilihan filter, ItemService (HTTP + JSON)
+  presentation/    halaman katalog, detail, form, filter bar, dan widget bersama
+```
+
+Lapisan `data/` tidak bergantung pada widget, sehingga diuji terpisah dengan HTTP client palsu (tanpa server Django).
+
+### Status dan keterbatasan
+
+- Menambah, mengubah, menghapus barang, dan tab Barang Saya membutuhkan sesi login Django (cookie sesi dan header `X-CSRFToken`). Cara login dari aplikasi belum tersambung, sehingga saat ini server membalas 403 dan app menampilkan "Silakan login terlebih dahulu". Header autentikasi disuntikkan lewat parameter `authHeaders` pada `ItemService`, jadi cara login bisa dipasang tanpa mengubah layer data.
+- Tombol Edit dan Hapus belum disembunyikan untuk pengguna yang bukan pemilik; hal itu menunggu informasi pengguna yang sedang login.
+- Cache offline dan unggah foto tidak termasuk cakupan saat ini.
+
+### Menjalankan test Modul 2
+
+```sh
+flutter test test/features/items
+```
+
 ## Menjalankan Proyek Secara Lokal
 
 Dengan Flutter SDK terpasang dan perangkat atau emulator terdeteksi, jalankan dari folder `sharespace_mobile` (PowerShell atau Git Bash):
