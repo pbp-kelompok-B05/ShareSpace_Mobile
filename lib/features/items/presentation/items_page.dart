@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../data/item.dart';
 import '../data/item_service.dart';
-import 'item_card.dart';
 import 'item_detail_page.dart';
 import 'item_form_page.dart';
 import 'items_filter_bar.dart';
+import 'items_list_view.dart';
 
 /// Daftar yang ditampilkan: seluruh katalog atau hanya barang milik sendiri.
 enum ItemsScope { all, mine }
@@ -206,16 +206,10 @@ class _ItemsPageState extends State<ItemsPage> {
                   onAction: _reload,
                 );
         }
-        return RefreshIndicator(
+        return ItemsListView(
+          items: items,
+          onTap: _openDetail,
           onRefresh: _refresh,
-          child: ListView.separated(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
-            itemCount: items.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 12),
-            itemBuilder: (_, i) =>
-                ItemCard(item: items[i], onTap: () => _openDetail(items[i])),
-          ),
         );
       },
     );
