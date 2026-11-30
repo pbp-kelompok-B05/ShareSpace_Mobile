@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../../../config/api_config.dart';
 import 'item.dart';
+import 'item_options.dart';
 
 /// Kegagalan pemanggilan API dengan pesan yang siap ditampilkan.
 class ApiException implements Exception {
@@ -25,7 +26,7 @@ class ItemFilter {
     this.category = '',
     this.condition = '',
     this.availableOnly = false,
-    this.sort = 'newest',
+    this.sort = defaultSort,
   });
 
   final String query;
@@ -33,6 +34,35 @@ class ItemFilter {
   final String condition;
   final bool availableOnly;
   final String sort;
+
+  ItemFilter copyWith({
+    String? query,
+    String? category,
+    String? condition,
+    bool? availableOnly,
+    String? sort,
+  }) =>
+      ItemFilter(
+        query: query ?? this.query,
+        category: category ?? this.category,
+        condition: condition ?? this.condition,
+        availableOnly: availableOnly ?? this.availableOnly,
+        sort: sort ?? this.sort,
+      );
+
+  /// Ada filter yang mempersempit hasil (urutan tidak dihitung),
+  /// seperti `has_filters()` di backend. Dipakai untuk pesan keadaan kosong.
+  bool get isFiltered =>
+      query.trim().isNotEmpty ||
+      category.isNotEmpty ||
+      condition.isNotEmpty ||
+      availableOnly;
+
+  /// Jumlah pengaturan di bottom sheet yang tidak default (untuk badge).
+  int get sheetActiveCount =>
+      (condition.isNotEmpty ? 1 : 0) +
+      (availableOnly ? 1 : 0) +
+      (sort != defaultSort ? 1 : 0);
 
   Map<String, String> toQuery() => {
         if (query.trim().isNotEmpty) 'q': query.trim(),
