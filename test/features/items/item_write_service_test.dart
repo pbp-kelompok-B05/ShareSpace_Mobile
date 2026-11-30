@@ -24,13 +24,13 @@ http.Response _json(Object body, int status) => http.Response(
 
 ItemService _service(
   MockClientHandler handler, {
-  Future<Map<String, String>> Function()? writeHeaders,
+  Future<Map<String, String>> Function()? authHeaders,
   Duration? timeout,
 }) =>
     ItemService(
       client: MockClient(handler),
       baseUrl: 'http://test.local',
-      writeHeaders: writeHeaders,
+      authHeaders: authHeaders,
       timeout: timeout,
     );
 
@@ -68,14 +68,14 @@ void main() {
       expect(item.id, 9);
     });
 
-    test('menyertakan header dari writeHeaders (cookie dan CSRF)', () async {
+    test('menyertakan header dari authHeaders (cookie dan CSRF)', () async {
       late Map<String, String> headers;
       final service = _service(
         (request) async {
           headers = request.headers;
           return _json(sampleItemJson(), 201);
         },
-        writeHeaders: () async => {
+        authHeaders: () async => {
           'Cookie': 'sessionid=abc; csrftoken=xyz',
           'X-CSRFToken': 'xyz',
         },
@@ -266,14 +266,14 @@ void main() {
       expect(sent.url.path, '/api/v1/items/5/');
     });
 
-    test('menyertakan header dari writeHeaders (cookie dan CSRF)', () async {
+    test('menyertakan header dari authHeaders (cookie dan CSRF)', () async {
       late Map<String, String> headers;
       final service = _service(
         (request) async {
           headers = request.headers;
           return http.Response('', 204);
         },
-        writeHeaders: () async => {'X-CSRFToken': 'xyz'},
+        authHeaders: () async => {'X-CSRFToken': 'xyz'},
       );
 
       await service.deleteItem(5);
@@ -348,11 +348,11 @@ void main() {
     });
   });
 
-  test('request baca tidak memanggil writeHeaders', () async {
+  test('request baca tidak memanggil authHeaders', () async {
     var called = false;
     final service = _service(
       (_) async => _json([sampleItemJson()], 200),
-      writeHeaders: () async {
+      authHeaders: () async {
         called = true;
         return {};
       },

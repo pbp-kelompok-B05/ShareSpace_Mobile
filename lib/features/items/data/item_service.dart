@@ -11,10 +11,18 @@ import 'item_options.dart';
 
 /// Kegagalan pemanggilan API dengan pesan yang siap ditampilkan.
 class ApiException implements Exception {
-  const ApiException(this.message, {this.statusCode});
+  const ApiException(
+    this.message, {
+    this.statusCode,
+    this.loginRequired = false,
+  });
 
   final String message;
   final int? statusCode;
+
+  /// Server menolak karena user belum login (403 anonim dari DRF
+  /// SessionAuthentication). Berbeda dari 403 karena bukan pemilik.
+  final bool loginRequired;
 
   @override
   String toString() => message;
@@ -90,7 +98,7 @@ class ItemService {
     http.Client? client,
     String? baseUrl,
     Duration? timeout,
-    this.writeHeaders,
+    this.authHeaders,
   })  : _client = client ?? http.Client(),
         _baseUrl = baseUrl ?? ApiConfig.baseUrl,
         _timeout = timeout ?? ApiConfig.timeout;
@@ -99,9 +107,10 @@ class ItemService {
   final String _baseUrl;
   final Duration _timeout;
 
-  /// Header tambahan untuk request tulis (cookie sesi dan `X-CSRFToken`).
-  /// Disuntikkan dari luar agar cara login bisa diganti tanpa mengubah service.
-  final Future<Map<String, String>> Function()? writeHeaders;
+  /// Header autentikasi (cookie sesi dan `X-CSRFToken`) untuk request tulis
+  /// dan request baca yang butuh login. Disuntikkan dari luar agar cara login
+  /// bisa diganti tanpa mengubah service.
+  final Future<Map<String, String>> Function()? authHeaders;
 
   Uri get _collectionUri => Uri.parse('$_baseUrl${ApiConfig.itemsPath}');
 
@@ -111,13 +120,19 @@ class ItemService {
   Future<List<Item>> fetchItems([ItemFilter filter = const ItemFilter()]) async {
     final uri = _collectionUri.replace(queryParameters: filter.toQuery());
     final data = await _send('GET', uri);
-    try {
-      return (data as List<dynamic>)
-          .map((e) => Item.fromJson(e as Map<String, dynamic>))
-          .toList(growable: false);
-    } on Object {
-      throw const ApiException('Respons server tidak dapat dibaca.');
-    }
+    return _parseItems(data);
+  }
+
+  /// GET /api/v1/items/mine/ (butuh login): barang milik akun yang login.
+  /// Filter sama dengan katalog. User anonim menghasilkan [ApiException]
+  /// dengan `loginRequired` true.
+  Future<List<Item>> fetchMyItems([
+    ItemFilter filter = const ItemFilter(),
+  ]) async {
+    final uri = Uri.parse('$_baseUrl${ApiConfig.itemsPath}mine/')
+        .replace(queryParameters: filter.toQuery());
+    final data = await _send('GET', uri, authenticated: true);
+    return _parseItems(data);
   }
 
   /// GET /api/v1/items/{id}/ (publik, respons berupa satu objek JSON).
@@ -151,6 +166,16 @@ class ItemService {
     await _send('DELETE', _detailUri(id), okStatuses: const {204});
   }
 
+  List<Item> _parseItems(Object? data) {
+    try {
+      return (data as List<dynamic>)
+          .map((e) => Item.fromJson(e as Map<String, dynamic>))
+          .toList(growable: false);
+    } on Object {
+      throw const ApiException('Respons server tidak dapat dibaca.');
+    }
+  }
+
   Item _parseItem(Object? data) {
     try {
       return Item.fromJson(data as Map<String, dynamic>);
@@ -167,11 +192,15 @@ class ItemService {
     Uri uri, {
     Object? body,
     Set<int> okStatuses = const {200},
+    bool authenticated = false,
   }) async {
     final headers = {'Accept': 'application/json'};
     if (method != 'GET') {
       headers['Content-Type'] = 'application/json; charset=utf-8';
-      final extra = await writeHeaders?.call();
+    }
+    // Request tulis selalu membawa autentikasi; request baca hanya bila diminta.
+    if (method != 'GET' || authenticated) {
+      final extra = await authHeaders?.call();
       if (extra != null) headers.addAll(extra);
     }
     final encoded = body == null ? null : jsonEncode(body);
@@ -204,6 +233,7 @@ class ItemService {
       throw ApiException(
         _errorMessage(response),
         statusCode: response.statusCode,
+        loginRequired: _isLoginRequired(response),
       );
     }
     // 204 No Content tidak punya body; jangan di-decode.
@@ -248,25 +278,35 @@ class ItemService {
     );
   }
 
-  /// Pesan siap tampil per status. `detail` dari server dipakai bila ada,
-  /// kecuali pesan bawaan DRF berbahasa Inggris yang diganti pesan Indonesia.
-  String _errorMessage(http.Response response) {
-    String? detail;
+  /// `detail` dari body JSON `{"detail": "..."}`, atau null bila tidak ada.
+  String? _detailOf(http.Response response) {
     try {
       final body = jsonDecode(utf8.decode(response.bodyBytes));
       if (body is Map<String, dynamic> && body['detail'] is String) {
-        detail = body['detail'] as String;
+        return body['detail'] as String;
       }
     } on Object {
       // Body bukan JSON (mis. halaman error HTML); pakai pesan umum.
     }
+    return null;
+  }
+
+  /// 403 untuk user anonim. DRF SessionAuthentication membalas 403 (bukan 401)
+  /// dengan detail "Authentication credentials were not provided."
+  bool _isLoginRequired(http.Response response) {
+    if (response.statusCode != 403) return false;
+    final detail = _detailOf(response);
+    return detail == null || detail.startsWith('Authentication credentials');
+  }
+
+  /// Pesan siap tampil per status. `detail` dari server dipakai bila ada,
+  /// kecuali pesan bawaan DRF berbahasa Inggris yang diganti pesan Indonesia.
+  String _errorMessage(http.Response response) {
+    final detail = _detailOf(response);
     final status = response.statusCode;
+    if (_isLoginRequired(response)) return 'Silakan login terlebih dahulu.';
     if (status == 403) {
-      // DRF SessionAuthentication membalas 403 (bukan 401) untuk user anonim.
-      if (detail == null || detail.startsWith('Authentication credentials')) {
-        return 'Silakan login terlebih dahulu.';
-      }
-      if (detail.startsWith('CSRF')) {
+      if (detail!.startsWith('CSRF')) {
         return 'Sesi tidak valid atau sudah kedaluwarsa. Silakan login ulang.';
       }
       return detail;
