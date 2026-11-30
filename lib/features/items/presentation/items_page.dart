@@ -7,6 +7,9 @@ import 'item_detail_page.dart';
 import 'item_form_page.dart';
 import 'items_filter_bar.dart';
 
+/// Daftar yang ditampilkan: seluruh katalog atau hanya barang milik sendiri.
+enum ItemsScope { all, mine }
+
 /// Halaman Katalog (Modul 2): daftar barang dari web service Django.
 ///
 /// StatefulWidget menyimpan filter aktif dan `Future` hasil pemanggilan API;
@@ -27,6 +30,7 @@ class ItemsPage extends StatefulWidget {
 class _ItemsPageState extends State<ItemsPage> {
   late final ItemService _service = widget.service ?? ItemService();
   ItemFilter _filter = const ItemFilter();
+  ItemsScope _scope = ItemsScope.all;
   late Future<List<Item>> _future = _load(_filter);
 
   @override
@@ -40,7 +44,17 @@ class _ItemsPageState extends State<ItemsPage> {
   /// Future gagal sebelum FutureBuilder berlangganan (mis. koneksi langsung
   /// ditolak); FutureBuilder tetap menerima error-nya.
   Future<List<Item>> _load(ItemFilter filter) =>
-      _service.fetchItems(filter)..ignore();
+      (_scope == ItemsScope.mine
+            ? _service.fetchMyItems(filter)
+            : _service.fetchItems(filter))
+        ..ignore();
+
+  /// Pindah antara katalog dan Barang Saya; filter dan pencarian dipertahankan.
+  void _setScope(ItemsScope scope) {
+    if (scope == _scope) return;
+    _scope = scope;
+    _apply(_filter);
+  }
 
   /// Terapkan filter baru dan muat ulang daftar dari server.
   void _apply(ItemFilter filter) {
@@ -55,15 +69,17 @@ class _ItemsPageState extends State<ItemsPage> {
   void _reload() => _apply(_filter);
 
   void _openDetail(Item item) {
-    Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => ItemDetailPage(
-        item: item,
-        service: _service,
-        // Barang diubah dari halaman detail: segarkan daftar di belakangnya.
-        onChanged: _reload,
-        onDeleted: _onDeleted,
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ItemDetailPage(
+          item: item,
+          service: _service,
+          // Barang diubah dari halaman detail: segarkan daftar di belakangnya.
+          onChanged: _reload,
+          onDeleted: _onDeleted,
+        ),
       ),
-    ));
+    );
   }
 
   /// Barang dihapus dari halaman detail: segarkan daftar dan beri tahu user.
@@ -71,16 +87,14 @@ class _ItemsPageState extends State<ItemsPage> {
     _reload();
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(content: Text('Barang "${item.name}" dihapus.')),
-      );
+      ..showSnackBar(SnackBar(content: Text('Barang "${item.name}" dihapus.')));
   }
 
   /// Buka form tambah barang; muat ulang daftar bila berhasil disimpan.
   Future<void> _addItem() async {
-    final saved = await Navigator.of(context).push<Item>(MaterialPageRoute(
-      builder: (_) => ItemFormPage(service: _service),
-    ));
+    final saved = await Navigator.of(context).push<Item>(
+      MaterialPageRoute(builder: (_) => ItemFormPage(service: _service)),
+    );
     if (saved == null || !mounted) return;
     _reload();
     ScaffoldMessenger.of(context)
@@ -113,6 +127,27 @@ class _ItemsPageState extends State<ItemsPage> {
       ),
       body: Column(
         children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: SegmentedButton<ItemsScope>(
+              expandedInsets: EdgeInsets.zero,
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(
+                  value: ItemsScope.all,
+                  icon: Icon(Icons.storefront_outlined),
+                  label: Text('Katalog'),
+                ),
+                ButtonSegment(
+                  value: ItemsScope.mine,
+                  icon: Icon(Icons.person_outline),
+                  label: Text('Barang Saya'),
+                ),
+              ],
+              selected: {_scope},
+              onSelectionChanged: (selected) => _setScope(selected.first),
+            ),
+          ),
           ItemsFilterBar(filter: _filter, onChanged: _apply),
           Expanded(child: _buildResults()),
         ],
@@ -129,6 +164,15 @@ class _ItemsPageState extends State<ItemsPage> {
         }
         if (snapshot.hasError) {
           final error = snapshot.error;
+          // Barang Saya butuh login; pesannya berbeda dari gangguan jaringan.
+          if (error is ApiException && error.loginRequired) {
+            return _MessageView(
+              icon: Icons.lock_outline,
+              message: 'Masuk terlebih dahulu untuk melihat barang milikmu.',
+              actionLabel: 'Coba lagi',
+              onAction: _reload,
+            );
+          }
           return _MessageView(
             icon: Icons.cloud_off,
             message: error is ApiException
@@ -148,6 +192,13 @@ class _ItemsPageState extends State<ItemsPage> {
                   actionLabel: 'Reset filter',
                   onAction: () => _apply(const ItemFilter()),
                 )
+              : _scope == ItemsScope.mine
+              ? _MessageView(
+                  icon: Icons.inventory_2_outlined,
+                  message: 'Kamu belum memiliki barang.',
+                  actionLabel: 'Tambah barang',
+                  onAction: _addItem,
+                )
               : _MessageView(
                   icon: Icons.inventory_2_outlined,
                   message: 'Belum ada barang di katalog.',
@@ -162,10 +213,8 @@ class _ItemsPageState extends State<ItemsPage> {
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
             itemCount: items.length,
             separatorBuilder: (_, _) => const SizedBox(height: 12),
-            itemBuilder: (_, i) => ItemCard(
-              item: items[i],
-              onTap: () => _openDetail(items[i]),
-            ),
+            itemBuilder: (_, i) =>
+                ItemCard(item: items[i], onTap: () => _openDetail(items[i])),
           ),
         );
       },
