@@ -178,6 +178,8 @@ Penanggung jawab: Matthew Raeann Alexandra. Kode ada di `lib/features/items/`, t
 | Hapus barang | `DELETE /api/v1/items/<id>/` | Dialog konfirmasi. Penghapusan bersifat soft delete di backend. |
 | Barang Saya | `GET /api/v1/items/mine/` | Tab di halaman katalog, memakai filter yang sama. |
 
+Tampilan: daftar katalog memakai 1, 2, atau 3 kolom sesuai lebar layar (ponsel dan tablet), kartu muncul bergantian dengan animasi singkat, dan kartu memberi umpan balik saat ditekan. Pengaturan "kurangi animasi" dari sistem dihormati.
+
 Aturan yang tercermin di UI (backend tetap yang memutuskan):
 
 - Status dipinjam hanya ditampilkan sebagai badge; pemilik tidak bisa mengubahnya.
