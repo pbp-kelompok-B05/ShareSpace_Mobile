@@ -206,8 +206,14 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
               ? const LinearProgressIndicator()
               : null,
         ),
-        if (_error != null)
-          _ErrorBanner(message: _error!.message, onRetry: _refresh),
+        // AnimatedSize: banner melebar dan menyempit halus, tanpa loncatan.
+        AnimatedSize(
+          duration: const Duration(milliseconds: 200),
+          alignment: Alignment.topCenter,
+          child: _error == null
+              ? const SizedBox(width: double.infinity)
+              : _ErrorBanner(message: _error!.message, onRetry: _refresh),
+        ),
         Expanded(
           child: LayoutBuilder(
             builder: (context, constraints) {

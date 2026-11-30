@@ -234,4 +234,26 @@ void main() {
       expect(find.byType(ItemsPage), findsOneWidget);
     });
   });
+  testWidgets('banner error tampil lewat AnimatedSize dan hilang saat berhasil',
+      (tester) async {
+    var calls = 0;
+    await tester.pumpWidget(_detail(_service((_) async {
+      calls++;
+      if (calls == 1) return http.Response('', 500);
+      return _json(sampleItemJson(id: 1));
+    })));
+    await tester.pumpAndSettle();
+
+    final banner = find.descendant(
+      of: find.byType(AnimatedSize),
+      matching: find.textContaining('Gagal memuat data terbaru'),
+    );
+    expect(banner, findsOneWidget);
+
+    await tester.tap(find.text('Coba lagi'));
+    await tester.pumpAndSettle();
+
+    expect(banner, findsNothing);
+    expect(find.byType(AnimatedSize), findsOneWidget);
+  });
 }

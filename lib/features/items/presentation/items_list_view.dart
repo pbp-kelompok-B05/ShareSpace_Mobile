@@ -24,7 +24,7 @@ int itemColumnsFor(double width) {
 /// Baris disusun manual (bukan GridView) supaya tinggi kartu mengikuti isinya
 /// dan tidak overflow saat font membesar: tiap baris memakai `IntrinsicHeight`
 /// sehingga kartu satu baris sama tinggi. Baris dibangun lazy oleh ListView.
-class ItemsListView extends StatelessWidget {
+class ItemsListView extends StatefulWidget {
   const ItemsListView({
     super.key,
     required this.items,
@@ -37,7 +37,73 @@ class ItemsListView extends StatelessWidget {
   final Future<void> Function()? onRefresh;
 
   @override
+  State<ItemsListView> createState() => _ItemsListViewState();
+}
+
+class _ItemsListViewState extends State<ItemsListView>
+    with SingleTickerProviderStateMixin {
+  /// Hanya kartu pertama yang dianimasikan; sisanya langsung tampil.
+  static const _animatedCount = 8;
+  static const _stagger = Duration(milliseconds: 60);
+  static const _itemDuration = Duration(milliseconds: 320);
+
+  // Satu controller untuk seluruh daftar; tiap kartu memakai bagian
+  // (Interval) berbeda sehingga muncul bergantian.
+  late final AnimationController _controller = AnimationController(vsync: this);
+
+  @override
+  void initState() {
+    super.initState();
+    _play();
+  }
+
+  @override
+  void didUpdateWidget(ItemsListView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Daftar baru (muat ulang atau filter berubah): mainkan animasi lagi.
+    if (!identical(oldWidget.items, widget.items)) _play();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _play() {
+    final animated = math.min(widget.items.length, _animatedCount);
+    _controller.duration = _itemDuration + _stagger * math.max(0, animated - 1);
+    _controller.forward(from: 0);
+  }
+
+  /// Bungkus [card] dengan fade dan geser naik, tertunda menurut [index].
+  Widget _reveal(int index, Widget card) {
+    if (index >= _animatedCount) return card;
+    final total = _controller.duration!.inMilliseconds;
+    final begin = _stagger.inMilliseconds * index / total;
+    final end = math.min(1.0, begin + _itemDuration.inMilliseconds / total);
+    final curve = Interval(begin, end, curve: Curves.easeOutCubic);
+    return AnimatedBuilder(
+      animation: _controller,
+      child: card,
+      builder: (context, child) {
+        final t = curve.transform(_controller.value);
+        return Opacity(
+          opacity: t,
+          child: Transform.translate(
+            offset: Offset(0, 16 * (1 - t)),
+            child: child,
+          ),
+        );
+      },
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final items = widget.items;
+    // Hormati pengaturan "kurangi animasi" di sistem.
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final columns = itemColumnsFor(constraints.maxWidth);
@@ -57,9 +123,9 @@ class ItemsListView extends StatelessWidget {
           ),
           itemCount: rowCount,
           separatorBuilder: (_, _) => const SizedBox(height: 12),
-          itemBuilder: (_, row) => _buildRow(row, columns),
+          itemBuilder: (_, row) => _buildRow(row, columns, reduceMotion),
         );
-        final refresh = onRefresh;
+        final refresh = widget.onRefresh;
         return refresh == null
             ? list
             : RefreshIndicator(onRefresh: refresh, child: list);
@@ -67,15 +133,16 @@ class ItemsListView extends StatelessWidget {
     );
   }
 
-  Widget _buildRow(int row, int columns) {
+  Widget _buildRow(int row, int columns, bool reduceMotion) {
+    final items = widget.items;
     // Satu kolom (ponsel): kartu langsung, tanpa Row.
-    if (columns == 1) return _card(items[row]);
+    if (columns == 1) return _card(row, reduceMotion);
     final start = row * columns;
     final cells = <Widget>[
       for (var i = 0; i < columns; i++)
         Expanded(
           child: start + i < items.length
-              ? _card(items[start + i])
+              ? _card(start + i, reduceMotion)
               // Sel kosong menjaga lebar kartu di baris terakhir.
               : const SizedBox.shrink(),
         ),
@@ -94,5 +161,9 @@ class ItemsListView extends StatelessWidget {
     );
   }
 
-  Widget _card(Item item) => ItemCard(item: item, onTap: () => onTap(item));
+  Widget _card(int index, bool reduceMotion) {
+    final item = widget.items[index];
+    final card = ItemCard(item: item, onTap: () => widget.onTap(item));
+    return reduceMotion ? card : _reveal(index, card);
+  }
 }
