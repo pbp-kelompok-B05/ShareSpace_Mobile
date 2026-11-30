@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/item.dart';
 import '../data/item_service.dart';
+import 'item_form_page.dart';
 import 'item_widgets.dart';
 
 const _monthNames = [
@@ -34,11 +35,19 @@ const double _wideLayoutBreakpoint = 600;
 /// dengan tombol coba lagi; jika 404 (barang sudah dihapus) tampil halaman
 /// "tidak ditemukan".
 class ItemDetailPage extends StatefulWidget {
-  const ItemDetailPage({super.key, required this.item, required this.service});
+  const ItemDetailPage({
+    super.key,
+    required this.item,
+    required this.service,
+    this.onChanged,
+  });
 
   /// Data awal dari daftar katalog.
   final Item item;
   final ItemService service;
+
+  /// Dipanggil setelah barang berhasil diubah, agar daftar bisa disegarkan.
+  final VoidCallback? onChanged;
 
   @override
   State<ItemDetailPage> createState() => _ItemDetailPageState();
@@ -80,10 +89,34 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
 
   bool get _notFound => _error?.statusCode == 404;
 
+  Future<void> _edit() async {
+    final saved = await Navigator.of(context).push<Item>(MaterialPageRoute(
+      builder: (_) => ItemFormPage(service: widget.service, item: _item),
+    ));
+    if (saved == null || !mounted) return;
+    setState(() => _item = saved);
+    widget.onChanged?.call();
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('Perubahan disimpan.')));
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Detail Barang')),
+      appBar: AppBar(
+        title: const Text('Detail Barang'),
+        actions: [
+          // Barang yang sedang dipinjam tidak bisa diedit; alasannya ada di
+          // keterangan di bawah. Server tetap yang memutuskan (403).
+          if (!_notFound && _item.isAvailable)
+            IconButton(
+              tooltip: 'Edit barang',
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: _edit,
+            ),
+        ],
+      ),
       body: _notFound ? const _NotFoundView() : _buildContent(),
     );
   }

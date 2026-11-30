@@ -4,6 +4,7 @@ import '../data/item.dart';
 import '../data/item_service.dart';
 import 'item_card.dart';
 import 'item_detail_page.dart';
+import 'item_form_page.dart';
 import 'items_filter_bar.dart';
 
 /// Halaman Katalog (Modul 2): daftar barang dari web service Django.
@@ -55,8 +56,27 @@ class _ItemsPageState extends State<ItemsPage> {
 
   void _openDetail(Item item) {
     Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => ItemDetailPage(item: item, service: _service),
+      builder: (_) => ItemDetailPage(
+        item: item,
+        service: _service,
+        // Barang diubah dari halaman detail: segarkan daftar di belakangnya.
+        onChanged: _reload,
+      ),
     ));
+  }
+
+  /// Buka form tambah barang; muat ulang daftar bila berhasil disimpan.
+  Future<void> _addItem() async {
+    final saved = await Navigator.of(context).push<Item>(MaterialPageRoute(
+      builder: (_) => ItemFormPage(service: _service),
+    ));
+    if (saved == null || !mounted) return;
+    _reload();
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text('Barang "${saved.name}" ditambahkan.')),
+      );
   }
 
   Future<void> _refresh() async {
@@ -73,11 +93,19 @@ class _ItemsPageState extends State<ItemsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        ItemsFilterBar(filter: _filter, onChanged: _apply),
-        Expanded(child: _buildResults()),
-      ],
+    return Scaffold(
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _addItem,
+        tooltip: 'Tambah barang',
+        icon: const Icon(Icons.add),
+        label: const Text('Tambah barang'),
+      ),
+      body: Column(
+        children: [
+          ItemsFilterBar(filter: _filter, onChanged: _apply),
+          Expanded(child: _buildResults()),
+        ],
+      ),
     );
   }
 
@@ -120,7 +148,7 @@ class _ItemsPageState extends State<ItemsPage> {
           onRefresh: _refresh,
           child: ListView.separated(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
             itemCount: items.length,
             separatorBuilder: (_, _) => const SizedBox(height: 12),
             itemBuilder: (_, i) => ItemCard(
