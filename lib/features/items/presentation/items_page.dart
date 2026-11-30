@@ -3,11 +3,15 @@ import 'package:flutter/material.dart';
 import '../data/item.dart';
 import '../data/item_service.dart';
 import 'item_card.dart';
+import 'items_filter_bar.dart';
 
 /// Halaman Katalog (Modul 2): daftar barang dari web service Django.
 ///
-/// StatefulWidget menyimpan `Future` hasil pemanggilan API; `FutureBuilder`
-/// membangun ulang tampilan sesuai keadaan Future (loading, error, data).
+/// StatefulWidget menyimpan filter aktif dan `Future` hasil pemanggilan API;
+/// `FutureBuilder` membangun ulang tampilan sesuai keadaan Future (loading,
+/// error, data). Saat filter berubah, `_future` diganti dan FutureBuilder
+/// otomatis mengabaikan Future lama, jadi respons yang datang terlambat tidak
+/// menimpa hasil terbaru.
 class ItemsPage extends StatefulWidget {
   const ItemsPage({super.key, this.service});
 
@@ -20,7 +24,8 @@ class ItemsPage extends StatefulWidget {
 
 class _ItemsPageState extends State<ItemsPage> {
   late final ItemService _service = widget.service ?? ItemService();
-  late Future<List<Item>> _future = _service.fetchItems();
+  ItemFilter _filter = const ItemFilter();
+  late Future<List<Item>> _future = _load(_filter);
 
   @override
   void dispose() {
@@ -29,16 +34,26 @@ class _ItemsPageState extends State<ItemsPage> {
     super.dispose();
   }
 
-  void _reload() {
-    final next = _service.fetchItems();
+  /// Panggil API. `ignore()` mencegah error dilaporkan sebagai unhandled bila
+  /// Future gagal sebelum FutureBuilder berlangganan (mis. koneksi langsung
+  /// ditolak); FutureBuilder tetap menerima error-nya.
+  Future<List<Item>> _load(ItemFilter filter) =>
+      _service.fetchItems(filter)..ignore();
+
+  /// Terapkan filter baru dan muat ulang daftar dari server.
+  void _apply(ItemFilter filter) {
+    final next = _load(filter);
     // Block body: callback setState tidak boleh mengembalikan Future.
     setState(() {
+      _filter = filter;
       _future = next;
     });
   }
 
+  void _reload() => _apply(_filter);
+
   Future<void> _refresh() async {
-    final next = _service.fetchItems();
+    final next = _load(_filter);
     setState(() {
       _future = next;
     });
@@ -51,6 +66,15 @@ class _ItemsPageState extends State<ItemsPage> {
 
   @override
   Widget build(BuildContext context) {
+    return Column(
+      children: [
+        ItemsFilterBar(filter: _filter, onChanged: _apply),
+        Expanded(child: _buildResults()),
+      ],
+    );
+  }
+
+  Widget _buildResults() {
     return FutureBuilder<List<Item>>(
       future: _future,
       builder: (context, snapshot) {
@@ -70,12 +94,20 @@ class _ItemsPageState extends State<ItemsPage> {
         }
         final items = snapshot.data ?? const <Item>[];
         if (items.isEmpty) {
-          return _MessageView(
-            icon: Icons.inventory_2_outlined,
-            message: 'Belum ada barang di katalog.',
-            actionLabel: 'Muat ulang',
-            onAction: _reload,
-          );
+          // Hasil kosong karena filter berbeda dari katalog yang memang kosong.
+          return _filter.isFiltered
+              ? _MessageView(
+                  icon: Icons.search_off,
+                  message: 'Tidak ada barang yang cocok dengan filter.',
+                  actionLabel: 'Reset filter',
+                  onAction: () => _apply(const ItemFilter()),
+                )
+              : _MessageView(
+                  icon: Icons.inventory_2_outlined,
+                  message: 'Belum ada barang di katalog.',
+                  actionLabel: 'Muat ulang',
+                  onAction: _reload,
+                );
         }
         return RefreshIndicator(
           onRefresh: _refresh,
