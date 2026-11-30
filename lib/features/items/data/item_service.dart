@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../../../config/api_config.dart';
 import 'item.dart';
+import 'item_draft.dart';
 import 'item_options.dart';
 
 /// Kegagalan pemanggilan API dengan pesan yang siap ditampilkan.
@@ -17,6 +18,16 @@ class ApiException implements Exception {
 
   @override
   String toString() => message;
+}
+
+/// Respons 400 pada operasi tulis: error validasi per field dari DRF,
+/// mis. `{"name": ["pesan"]}`. [message] berisi error umum (non_field/detail).
+class ValidationException extends ApiException {
+  const ValidationException(super.message, {this.fieldErrors = const {}})
+      : super(statusCode: 400);
+
+  /// Nama field JSON -> daftar pesan.
+  final Map<String, List<String>> fieldErrors;
 }
 
 /// Filter katalog; nama parameter sama dengan `CatalogFilterForm` di Django.
@@ -75,8 +86,12 @@ class ItemFilter {
 
 /// Lapisan data Modul 2: memanggil endpoint DRF dan mengubah JSON jadi model.
 class ItemService {
-  ItemService({http.Client? client, String? baseUrl, Duration? timeout})
-      : _client = client ?? http.Client(),
+  ItemService({
+    http.Client? client,
+    String? baseUrl,
+    Duration? timeout,
+    this.writeHeaders,
+  })  : _client = client ?? http.Client(),
         _baseUrl = baseUrl ?? ApiConfig.baseUrl,
         _timeout = timeout ?? ApiConfig.timeout;
 
@@ -84,11 +99,18 @@ class ItemService {
   final String _baseUrl;
   final Duration _timeout;
 
+  /// Header tambahan untuk request tulis (cookie sesi dan `X-CSRFToken`).
+  /// Disuntikkan dari luar agar cara login bisa diganti tanpa mengubah service.
+  final Future<Map<String, String>> Function()? writeHeaders;
+
+  Uri get _collectionUri => Uri.parse('$_baseUrl${ApiConfig.itemsPath}');
+
+  Uri _detailUri(int id) => Uri.parse('$_baseUrl${ApiConfig.itemsPath}$id/');
+
   /// GET /api/v1/items/ (publik, respons berupa array JSON).
   Future<List<Item>> fetchItems([ItemFilter filter = const ItemFilter()]) async {
-    final uri = Uri.parse('$_baseUrl${ApiConfig.itemsPath}')
-        .replace(queryParameters: filter.toQuery());
-    final data = await _getJson(uri);
+    final uri = _collectionUri.replace(queryParameters: filter.toQuery());
+    final data = await _send('GET', uri);
     try {
       return (data as List<dynamic>)
           .map((e) => Item.fromJson(e as Map<String, dynamic>))
@@ -101,9 +123,29 @@ class ItemService {
   /// GET /api/v1/items/{id}/ (publik, respons berupa satu objek JSON).
   /// Barang yang sudah dihapus menghasilkan 404.
   Future<Item> fetchItem(int id) async {
-    final data = await _getJson(
-      Uri.parse('$_baseUrl${ApiConfig.itemsPath}$id/'),
+    final data = await _send('GET', _detailUri(id));
+    return _parseItem(data);
+  }
+
+  /// POST /api/v1/items/ (butuh login). Pemilik diisi server dari sesi.
+  /// Respons 201 berisi barang yang baru dibuat.
+  Future<Item> createItem(ItemDraft draft) async {
+    final data = await _send(
+      'POST',
+      _collectionUri,
+      body: draft.toJson(),
+      okStatuses: const {201},
     );
+    return _parseItem(data);
+  }
+
+  /// PATCH /api/v1/items/{id}/ (pemilik atau admin, barang tidak sedang dipinjam).
+  Future<Item> updateItem(int id, ItemDraft draft) async {
+    final data = await _send('PATCH', _detailUri(id), body: draft.toJson());
+    return _parseItem(data);
+  }
+
+  Item _parseItem(Object? data) {
     try {
       return Item.fromJson(data as Map<String, dynamic>);
     } on Object {
@@ -111,14 +153,31 @@ class ItemService {
     }
   }
 
-  /// GET [uri], periksa status 200, lalu kembalikan JSON hasil decode.
-  /// Semua kegagalan dijadikan [ApiException] dengan pesan siap tampil.
-  Future<Object?> _getJson(Uri uri) async {
+  /// Kirim request, periksa status, lalu kembalikan JSON hasil decode.
+  /// Semua kegagalan dijadikan [ApiException] dengan pesan siap tampil; 400
+  /// pada operasi tulis menjadi [ValidationException].
+  Future<Object?> _send(
+    String method,
+    Uri uri, {
+    Object? body,
+    Set<int> okStatuses = const {200},
+  }) async {
+    final headers = {'Accept': 'application/json'};
+    if (method != 'GET') {
+      headers['Content-Type'] = 'application/json; charset=utf-8';
+      final extra = await writeHeaders?.call();
+      if (extra != null) headers.addAll(extra);
+    }
+    final encoded = body == null ? null : jsonEncode(body);
+
     final http.Response response;
     try {
-      response = await _client.get(uri, headers: {
-        'Accept': 'application/json',
-      }).timeout(_timeout);
+      final Future<http.Response> call = switch (method) {
+        'POST' => _client.post(uri, headers: headers, body: encoded),
+        'PATCH' => _client.patch(uri, headers: headers, body: encoded),
+        _ => _client.get(uri, headers: headers),
+      };
+      response = await call.timeout(_timeout);
     } on TimeoutException {
       throw const ApiException('Server terlalu lama merespons. Coba lagi.');
     } on SocketException {
@@ -131,7 +190,10 @@ class ItemService {
       );
     }
 
-    if (response.statusCode != 200) {
+    if (!okStatuses.contains(response.statusCode)) {
+      if (response.statusCode == 400 && method != 'GET') {
+        throw _validationError(response);
+      }
       throw ApiException(
         _errorMessage(response),
         statusCode: response.statusCode,
@@ -144,21 +206,69 @@ class ItemService {
     }
   }
 
-  /// Ambil pesan dari `{"detail": "..."}`; jika tidak ada, pesan umum per status.
+  /// Ubah body 400 `{"field": ["pesan"], "detail": "..."}` menjadi
+  /// [ValidationException]. Body yang bukan objek JSON menjadi error umum.
+  ApiException _validationError(http.Response response) {
+    final Object? body;
+    try {
+      body = jsonDecode(utf8.decode(response.bodyBytes));
+    } on FormatException {
+      return ApiException(_errorMessage(response), statusCode: 400);
+    }
+    if (body is! Map<String, dynamic>) {
+      return ApiException(_errorMessage(response), statusCode: 400);
+    }
+    final fieldErrors = <String, List<String>>{};
+    final general = <String>[];
+    body.forEach((key, value) {
+      final messages = switch (value) {
+        final List<dynamic> list => list.map((e) => e.toString()).toList(),
+        final String text => [text],
+        _ => const <String>[],
+      };
+      if (messages.isEmpty) return;
+      if (key == 'detail' || key == 'non_field_errors') {
+        general.addAll(messages);
+      } else {
+        fieldErrors[key] = messages;
+      }
+    });
+    return ValidationException(
+      general.isEmpty ? 'Periksa kembali isian formulir.' : general.join(' '),
+      fieldErrors: fieldErrors,
+    );
+  }
+
+  /// Pesan siap tampil per status. `detail` dari server dipakai bila ada,
+  /// kecuali pesan bawaan DRF berbahasa Inggris yang diganti pesan Indonesia.
   String _errorMessage(http.Response response) {
+    String? detail;
     try {
       final body = jsonDecode(utf8.decode(response.bodyBytes));
       if (body is Map<String, dynamic> && body['detail'] is String) {
-        return body['detail'] as String;
+        detail = body['detail'] as String;
       }
     } on Object {
       // Body bukan JSON (mis. halaman error HTML); pakai pesan umum.
     }
-    return switch (response.statusCode) {
+    final status = response.statusCode;
+    if (status == 403) {
+      // DRF SessionAuthentication membalas 403 (bukan 401) untuk user anonim.
+      if (detail == null || detail.startsWith('Authentication credentials')) {
+        return 'Silakan login terlebih dahulu.';
+      }
+      if (detail.startsWith('CSRF')) {
+        return 'Sesi tidak valid atau sudah kedaluwarsa. Silakan login ulang.';
+      }
+      return detail;
+    }
+    return switch (status) {
       404 => 'Data tidak ditemukan.',
+      405 => 'Tindakan ini tidak diizinkan.',
       429 => 'Terlalu banyak permintaan. Coba lagi sebentar lagi.',
+      _ when detail != null => detail,
       >= 500 => 'Terjadi gangguan pada server. Coba lagi nanti.',
-      _ => 'Permintaan gagal (kode ${response.statusCode}).',
+      _ => 'Permintaan gagal (kode $status).',
     };
   }
 

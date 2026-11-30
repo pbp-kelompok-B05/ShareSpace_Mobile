@@ -160,16 +160,17 @@ void main() {
       expect(item.name, 'Tenda Dome');
     });
 
-    test('404 memakai pesan detail dari server', () async {
+    test('404 memakai pesan Indonesia, bukan detail Inggris dari DRF', () async {
       final service = _service(
-        (_) async => _json({'detail': 'Tidak ditemukan.'}, 404),
+        (_) async =>
+            _json({'detail': 'No Item matches the given query.'}, 404),
       );
 
       await expectLater(
         service.fetchItem(1),
         throwsA(isA<ApiException>()
             .having((e) => e.statusCode, 'statusCode', 404)
-            .having((e) => e.message, 'message', 'Tidak ditemukan.')),
+            .having((e) => e.message, 'message', 'Data tidak ditemukan.')),
       );
     });
 
