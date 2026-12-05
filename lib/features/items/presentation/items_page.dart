@@ -18,10 +18,26 @@ enum ItemsScope { all, mine }
 /// otomatis mengabaikan Future lama, jadi respons yang datang terlambat tidak
 /// menimpa hasil terbaru.
 class ItemsPage extends StatefulWidget {
-  const ItemsPage({super.key, this.service});
+  const ItemsPage({
+    super.key,
+    this.service,
+    this.currentUserId,
+    this.isStaff = false,
+    this.onLoginTap,
+  });
 
   /// Dapat disuntikkan agar test memakai HTTP client palsu.
   final ItemService? service;
+
+  /// ID pengguna yang sedang login, diteruskan ke halaman detail untuk
+  /// menyembunyikan aksi edit/hapus bagi non-pemilik.
+  final int? currentUserId;
+
+  /// True bila pengguna yang login berstatus admin/staff.
+  final bool isStaff;
+
+  /// Aksi opsional menuju halaman login (Modul 1) dari tampilan belum login.
+  final VoidCallback? onLoginTap;
 
   @override
   State<ItemsPage> createState() => _ItemsPageState();
@@ -77,6 +93,8 @@ class _ItemsPageState extends State<ItemsPage> {
           // Barang diubah dari halaman detail: segarkan daftar di belakangnya.
           onChanged: _reload,
           onDeleted: _onDeleted,
+          currentUserId: widget.currentUserId,
+          isStaff: widget.isStaff,
         ),
       ),
     );
@@ -166,11 +184,14 @@ class _ItemsPageState extends State<ItemsPage> {
           final error = snapshot.error;
           // Barang Saya butuh login; pesannya berbeda dari gangguan jaringan.
           if (error is ApiException && error.loginRequired) {
+            final onLogin = widget.onLoginTap;
             return _MessageView(
               icon: Icons.lock_outline,
               message: 'Masuk terlebih dahulu untuk melihat barang milikmu.',
-              actionLabel: 'Coba lagi',
-              onAction: _reload,
+              actionLabel: onLogin != null ? 'Masuk' : 'Coba lagi',
+              onAction: onLogin ?? _reload,
+              secondaryActionLabel: onLogin != null ? 'Coba lagi' : null,
+              onSecondaryAction: onLogin != null ? _reload : null,
             );
           }
           return _MessageView(
@@ -222,12 +243,16 @@ class _MessageView extends StatelessWidget {
     required this.message,
     required this.actionLabel,
     required this.onAction,
+    this.secondaryActionLabel,
+    this.onSecondaryAction,
   });
 
   final IconData icon;
   final String message;
   final String actionLabel;
   final VoidCallback onAction;
+  final String? secondaryActionLabel;
+  final VoidCallback? onSecondaryAction;
 
   @override
   Widget build(BuildContext context) {
@@ -243,7 +268,19 @@ class _MessageView extends StatelessWidget {
             const SizedBox(height: 12),
             Text(message, textAlign: TextAlign.center),
             const SizedBox(height: 16),
-            FilledButton(onPressed: onAction, child: Text(actionLabel)),
+            Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children: [
+                FilledButton(onPressed: onAction, child: Text(actionLabel)),
+                if (secondaryActionLabel != null && onSecondaryAction != null)
+                  OutlinedButton(
+                    onPressed: onSecondaryAction,
+                    child: Text(secondaryActionLabel!),
+                  ),
+              ],
+            ),
           ],
         ),
       ),

@@ -41,6 +41,8 @@ class ItemDetailPage extends StatefulWidget {
     required this.service,
     this.onChanged,
     this.onDeleted,
+    this.currentUserId,
+    this.isStaff = false,
   });
 
   /// Data awal dari daftar katalog.
@@ -52,6 +54,13 @@ class ItemDetailPage extends StatefulWidget {
 
   /// Dipanggil setelah barang berhasil dihapus, sebelum halaman ini menutup.
   final ValueChanged<Item>? onDeleted;
+
+  /// ID pengguna yang sedang login; dipakai untuk menyembunyikan tombol
+  /// edit/hapus pada barang milik orang lain. Null bila sesi belum tersambung.
+  final int? currentUserId;
+
+  /// True bila pengguna yang login adalah admin/staff.
+  final bool isStaff;
 
   @override
   State<ItemDetailPage> createState() => _ItemDetailPageState();
@@ -93,6 +102,15 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
   }
 
   bool get _notFound => _error?.statusCode == 404;
+
+  /// Hanya pemilik atau staff yang melihat tombol edit/hapus. Jika info user
+  /// belum disuntikkan, tombol tetap tampil dan server yang memutuskan (403).
+  bool get _canManage {
+    if (widget.isStaff) return true;
+    final userId = widget.currentUserId;
+    if (userId == null) return true;
+    return _item.owner.id == userId;
+  }
 
   Future<bool> _confirmDelete() async {
     final confirmed = await showDialog<bool>(
@@ -174,10 +192,9 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
         appBar: AppBar(
           title: const Text('Detail Barang'),
           actions: [
-            // Barang yang sedang dipinjam tidak bisa diedit atau dihapus;
-            // alasannya ada di keterangan di bawah. Server tetap yang
-            // memutuskan (403).
-            if (!_notFound && _item.isAvailable) ...[
+            // Barang yang sedang dipinjam atau bukan milik user tidak bisa
+            // diedit/dihapus; server tetap yang memutuskan (403).
+            if (!_notFound && _item.isAvailable && _canManage) ...[
               IconButton(
                 tooltip: 'Edit barang',
                 icon: const Icon(Icons.edit_outlined),

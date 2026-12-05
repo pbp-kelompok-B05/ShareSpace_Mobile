@@ -286,4 +286,68 @@ void main() {
     expect(find.text('Tenda Katalog'), findsOneWidget);
     expect(find.text('Sepeda Saya'), findsNothing);
   });
+
+  testWidgets('tombol Masuk tampil saat onLoginTap diberikan di Barang Saya',
+      (tester) async {
+    var loginTapped = 0;
+    final server = _Server()..mine = (_) async => _anonymous;
+    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: ItemsPage(
+          service: server.service,
+          onLoginTap: () => loginTapped++,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await _openMine(tester);
+
+    expect(find.widgetWithText(FilledButton, 'Masuk'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, 'Coba lagi'), findsOneWidget);
+
+    await tester.tap(find.text('Masuk'));
+    await tester.pump();
+    expect(loginTapped, 1);
+
+    await tester.tap(find.text('Coba lagi'));
+    await tester.pumpAndSettle();
+    expect(server.mineRequests, hasLength(2));
+  });
+
+  testWidgets('currentUserId diteruskan dari ItemsPage ke ItemDetailPage',
+      (tester) async {
+    // sampleItemJson memakai owner id = 7 (budi).
+    final server = _Server();
+    final service = ItemService(
+      baseUrl: 'http://test.local',
+      client: MockClient((request) async {
+        if (request.url.path == '/api/v1/items/1/') {
+          return _json(sampleItemJson(id: 1, name: 'Tenda Katalog'), 200);
+        }
+        return server.catalog(request.url);
+      }),
+    );
+
+    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: ItemsPage(service: service, currentUserId: 99),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Tenda Katalog'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Detail Barang'), findsOneWidget);
+    expect(find.byTooltip('Edit barang'), findsNothing);
+    expect(find.byTooltip('Hapus barang'), findsNothing);
+  });
 }

@@ -256,4 +256,54 @@ void main() {
     expect(banner, findsNothing);
     expect(find.byType(AnimatedSize), findsOneWidget);
   });
+
+  group('visibilitas aksi berdasarkan pemilik', () {
+    Widget detailFor({int? currentUserId, bool isStaff = false}) {
+      // sampleItemJson memakai owner id = 7 (budi).
+      final item = Item.fromJson(sampleItemJson(id: 1));
+      return MaterialApp(
+        home: ItemDetailPage(
+          item: item,
+          service: _service((_) async => _json(sampleItemJson(id: 1))),
+          currentUserId: currentUserId,
+          isStaff: isStaff,
+        ),
+      );
+    }
+
+    testWidgets('non-pemilik tidak melihat tombol edit dan hapus',
+        (tester) async {
+      await tester.pumpWidget(detailFor(currentUserId: 99));
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('Edit barang'), findsNothing);
+      expect(find.byTooltip('Hapus barang'), findsNothing);
+    });
+
+    testWidgets('pemilik melihat tombol edit dan hapus', (tester) async {
+      await tester.pumpWidget(detailFor(currentUserId: 7));
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('Edit barang'), findsOneWidget);
+      expect(find.byTooltip('Hapus barang'), findsOneWidget);
+    });
+
+    testWidgets('staff bukan pemilik tetap melihat tombol edit dan hapus',
+        (tester) async {
+      await tester.pumpWidget(detailFor(currentUserId: 99, isStaff: true));
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('Edit barang'), findsOneWidget);
+      expect(find.byTooltip('Hapus barang'), findsOneWidget);
+    });
+
+    testWidgets('tanpa info user tombol tetap tampil (server yang putuskan)',
+        (tester) async {
+      await tester.pumpWidget(detailFor());
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('Edit barang'), findsOneWidget);
+      expect(find.byTooltip('Hapus barang'), findsOneWidget);
+    });
+  });
 }
