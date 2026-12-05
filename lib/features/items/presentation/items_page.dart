@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/item.dart';
+import '../data/item_cache.dart';
 import '../data/item_service.dart';
 import 'item_detail_page.dart';
 import 'item_form_page.dart';
@@ -20,6 +21,7 @@ class ItemsPage extends StatefulWidget {
   const ItemsPage({
     super.key,
     this.service,
+    this.cache,
     this.currentUserId,
     this.isStaff = false,
     this.onLoginTap,
@@ -27,6 +29,9 @@ class ItemsPage extends StatefulWidget {
 
   /// Dapat disuntikkan agar test memakai HTTP client palsu.
   final ItemService? service;
+
+  /// Cache memori opsional untuk menyimpan daftar terakhir saat offline.
+  final ItemCache? cache;
 
   /// ID pengguna yang sedang login, diteruskan ke halaman detail untuk
   /// menyembunyikan aksi edit/hapus bagi non-pemilik.
@@ -44,10 +49,12 @@ class ItemsPage extends StatefulWidget {
 
 class _ItemsPageState extends State<ItemsPage> {
   late final ItemService _service = widget.service ?? ItemService();
+  late final ItemCache _cache = widget.cache ?? ItemCache();
   ItemFilter _filter = const ItemFilter();
   ItemsScope _scope = ItemsScope.all;
   List<Item>? _items;
   Object? _error;
+  String? _offlineNotice;
   bool _loading = true;
   int _requestToken = 0;
 
@@ -77,6 +84,7 @@ class _ItemsPageState extends State<ItemsPage> {
         _filter = filter;
         _loading = true;
         _error = null;
+        _offlineNotice = null;
         _items = null;
       });
     }
@@ -85,17 +93,33 @@ class _ItemsPageState extends State<ItemsPage> {
           ? _service.fetchMyItems(filter)
           : _service.fetchItems(filter));
       if (!mounted || token != _requestToken) return;
+      _cache.put(scope.name, filter, result);
       setState(() {
         _items = result;
         _loading = false;
         _error = null;
+        _offlineNotice = null;
       });
     } on Object catch (e) {
       if (!mounted || token != _requestToken) return;
+      final isLoginError = e is ApiException && e.loginRequired;
+      final cached = isLoginError ? null : _cache.get(scope.name, filter);
+      if (cached != null) {
+        setState(() {
+          _items = cached;
+          _loading = false;
+          _error = null;
+          _offlineNotice = e is ApiException
+              ? e.message
+              : 'Terjadi kesalahan tak terduga.';
+        });
+        return;
+      }
       if (showLoading || _items == null) {
         setState(() {
           _error = e;
           _loading = false;
+          _offlineNotice = null;
         });
       }
     }
@@ -135,6 +159,7 @@ class _ItemsPageState extends State<ItemsPage> {
 
   /// Pembaruan langsung di memori setelah edit dari halaman detail.
   void _onUpdated(Item updated) {
+    _cache.clear();
     final current = _items;
     if (current != null) {
       final index = current.indexWhere((e) => e.id == updated.id);
@@ -151,6 +176,7 @@ class _ItemsPageState extends State<ItemsPage> {
   /// Barang dihapus dari halaman detail: hapus langsung dari daftar lalu
   /// sinkronkan di latar belakang.
   void _onDeleted(Item item) {
+    _cache.clear();
     final current = _items;
     if (current != null) {
       setState(() {
@@ -206,6 +232,7 @@ class _ItemsPageState extends State<ItemsPage> {
     try {
       await _service.deleteItem(item.id);
       if (!mounted) return;
+      _cache.clear();
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -215,6 +242,7 @@ class _ItemsPageState extends State<ItemsPage> {
     } on ApiException catch (e) {
       if (!mounted) return;
       if (e.statusCode == 404) {
+        _cache.clear();
         messenger
           ..hideCurrentSnackBar()
           ..showSnackBar(
@@ -249,6 +277,7 @@ class _ItemsPageState extends State<ItemsPage> {
       MaterialPageRoute(builder: (_) => ItemFormPage(service: _service)),
     );
     if (saved == null || !mounted) return;
+    _cache.clear();
     if (!_filter.isFiltered && _items != null) {
       setState(() {
         _items = [saved, ..._items!];
@@ -297,6 +326,13 @@ class _ItemsPageState extends State<ItemsPage> {
             ),
           ),
           ItemsFilterBar(filter: _filter, onChanged: _apply),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            alignment: Alignment.topCenter,
+            child: _offlineNotice == null
+                ? const SizedBox(width: double.infinity)
+                : _OfflineBanner(message: _offlineNotice!, onRetry: _reload),
+          ),
           Expanded(child: _buildResults()),
         ],
       ),
@@ -411,6 +447,37 @@ class _MessageView extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Banner saat daftar ditampilkan dari cache memori karena request gagal.
+class _OfflineBanner extends StatelessWidget {
+  const _OfflineBanner({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      color: scheme.secondaryContainer,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Row(
+        children: [
+          Icon(Icons.cloud_off, size: 20, color: scheme.onSecondaryContainer),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'Menampilkan data tersimpan. $message',
+              style: TextStyle(color: scheme.onSecondaryContainer),
+            ),
+          ),
+          TextButton(onPressed: onRetry, child: const Text('Coba lagi')),
+        ],
       ),
     );
   }
