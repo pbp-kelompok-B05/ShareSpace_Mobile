@@ -4,12 +4,13 @@ import 'package:sharespace_mobile/features/items/data/item.dart';
 /// Contoh JSON sesuai ItemSerializer di backend (hanya fixture test).
 Map<String, dynamic> sampleItemJson({
   int id = 1,
+  String name = 'Tenda Dome',
   String imageUrl = '',
   bool isAvailable = true,
 }) =>
     {
       'id': id,
-      'name': 'Tenda Dome',
+      'name': name,
       'description': 'Tenda kapasitas empat orang, kondisi bagus.',
       'category': 'outdoor',
       'category_display': 'Outdoor & Camping',
