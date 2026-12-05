@@ -40,6 +40,7 @@ class ItemDetailPage extends StatefulWidget {
     required this.item,
     required this.service,
     this.onChanged,
+    this.onUpdated,
     this.onDeleted,
     this.currentUserId,
     this.isStaff = false,
@@ -49,8 +50,11 @@ class ItemDetailPage extends StatefulWidget {
   final Item item;
   final ItemService service;
 
-  /// Dipanggil setelah barang berhasil diubah, agar daftar bisa disegarkan.
+  /// Dipanggil setelah barang berubah (mis. 404 saat hapus), agar daftar disegarkan.
   final VoidCallback? onChanged;
+
+  /// Dipanggil dengan [Item] terbaru setelah edit berhasil, untuk pembaruan instan.
+  final ValueChanged<Item>? onUpdated;
 
   /// Dipanggil setelah barang berhasil dihapus, sebelum halaman ini menutup.
   final ValueChanged<Item>? onDeleted;
@@ -177,6 +181,7 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
     );
     if (saved == null || !mounted) return;
     setState(() => _item = saved);
+    widget.onUpdated?.call(saved);
     widget.onChanged?.call();
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()

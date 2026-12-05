@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -211,6 +212,58 @@ void main() {
       expect(find.text('Barang tidak ditemukan atau sudah dihapus.'),
           findsOneWidget);
       expect(find.byTooltip('Edit barang'), findsNothing);
+    });
+
+    testWidgets(
+        'edit langsung memperbarui daftar tanpa spinner walau sync tertunda',
+        (tester) async {
+      final slowRefresh = Completer<http.Response>();
+      var listCalls = 0;
+      var item = sampleItemJson(id: 1, name: 'Tenda Dome');
+      final service = ItemService(
+        baseUrl: 'http://test.local',
+        client: MockClient((request) async {
+          if (request.method == 'GET' && request.url.path == '/api/v1/items/') {
+            listCalls++;
+            if (listCalls == 1) return _json([item], 200);
+            return slowRefresh.future;
+          }
+          if (request.method == 'PATCH') {
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            item = {...item, ...body};
+            return _json(item, 200);
+          }
+          return _json(item, 200);
+        }),
+      );
+
+      _tallScreen(tester);
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: ItemsPage(service: service)),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Tenda Dome'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Edit barang'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Nama barang'),
+        'Tenda Dome Pro',
+      );
+      await tester.tap(find.text('Simpan perubahan'));
+      await tester.pumpAndSettle();
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // Walau refresh latar belakang belum selesai, daftar langsung terbarui
+      // tanpa CircularProgressIndicator.
+      expect(find.text('Tenda Dome Pro'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+
+      slowRefresh.complete(_json([item], 200));
+      await tester.pumpAndSettle();
     });
   });
 }

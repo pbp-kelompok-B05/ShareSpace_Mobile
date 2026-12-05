@@ -12,11 +12,10 @@ enum ItemsScope { all, mine }
 
 /// Halaman Katalog (Modul 2): daftar barang dari web service Django.
 ///
-/// StatefulWidget menyimpan filter aktif dan `Future` hasil pemanggilan API;
-/// `FutureBuilder` membangun ulang tampilan sesuai keadaan Future (loading,
-/// error, data). Saat filter berubah, `_future` diganti dan FutureBuilder
-/// otomatis mengabaikan Future lama, jadi respons yang datang terlambat tidak
-/// menimpa hasil terbaru.
+/// StatefulWidget menyimpan filter aktif, daftar terakhir, dan token request.
+/// Saat filter berubah, token bertambah sehingga respons yang datang terlambat
+/// tidak menimpa hasil terbaru. Pembaruan edit/tambah/hapus diterapkan secara
+/// optimistis di daftar agar UI responsif tanpa kedipan loading penuh.
 class ItemsPage extends StatefulWidget {
   const ItemsPage({
     super.key,
@@ -47,7 +46,16 @@ class _ItemsPageState extends State<ItemsPage> {
   late final ItemService _service = widget.service ?? ItemService();
   ItemFilter _filter = const ItemFilter();
   ItemsScope _scope = ItemsScope.all;
-  late Future<List<Item>> _future = _load(_filter);
+  List<Item>? _items;
+  Object? _error;
+  bool _loading = true;
+  int _requestToken = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetch(_filter);
+  }
 
   @override
   void dispose() {
@@ -56,33 +64,56 @@ class _ItemsPageState extends State<ItemsPage> {
     super.dispose();
   }
 
-  /// Panggil API. `ignore()` mencegah error dilaporkan sebagai unhandled bila
-  /// Future gagal sebelum FutureBuilder berlangganan (mis. koneksi langsung
-  /// ditolak); FutureBuilder tetap menerima error-nya.
-  Future<List<Item>> _load(ItemFilter filter) =>
-      (_scope == ItemsScope.mine
-            ? _service.fetchMyItems(filter)
-            : _service.fetchItems(filter))
-        ..ignore();
+  /// Muat daftar dari server. Token request memastikan respons yang datang
+  /// terlambat (mis. saat filter/tab sudah berpindah) diabaikan.
+  Future<void> _fetch(
+    ItemFilter filter, {
+    bool showLoading = true,
+  }) async {
+    final token = ++_requestToken;
+    final scope = _scope;
+    if (showLoading) {
+      setState(() {
+        _filter = filter;
+        _loading = true;
+        _error = null;
+        _items = null;
+      });
+    }
+    try {
+      final result = await (scope == ItemsScope.mine
+          ? _service.fetchMyItems(filter)
+          : _service.fetchItems(filter));
+      if (!mounted || token != _requestToken) return;
+      setState(() {
+        _items = result;
+        _loading = false;
+        _error = null;
+      });
+    } on Object catch (e) {
+      if (!mounted || token != _requestToken) return;
+      if (showLoading || _items == null) {
+        setState(() {
+          _error = e;
+          _loading = false;
+        });
+      }
+    }
+  }
 
   /// Pindah antara katalog dan Barang Saya; filter dan pencarian dipertahankan.
   void _setScope(ItemsScope scope) {
     if (scope == _scope) return;
     _scope = scope;
-    _apply(_filter);
+    _fetch(_filter);
   }
 
   /// Terapkan filter baru dan muat ulang daftar dari server.
-  void _apply(ItemFilter filter) {
-    final next = _load(filter);
-    // Block body: callback setState tidak boleh mengembalikan Future.
-    setState(() {
-      _filter = filter;
-      _future = next;
-    });
-  }
+  void _apply(ItemFilter filter) => _fetch(filter);
 
-  void _reload() => _apply(_filter);
+  void _reload() => _fetch(_filter);
+
+  void _syncInBackground() => _fetch(_filter, showLoading: false);
 
   void _openDetail(Item item) {
     Navigator.of(context).push(
@@ -90,8 +121,10 @@ class _ItemsPageState extends State<ItemsPage> {
         builder: (_) => ItemDetailPage(
           item: item,
           service: _service,
-          // Barang diubah dari halaman detail: segarkan daftar di belakangnya.
-          onChanged: _reload,
+          // 404 saat hapus di detail: muat ulang daftar di belakangnya.
+          onChanged: _syncInBackground,
+          // Edit berhasil: ganti item di daftar langsung tanpa spinner penuh.
+          onUpdated: _onUpdated,
           onDeleted: _onDeleted,
           currentUserId: widget.currentUserId,
           isStaff: widget.isStaff,
@@ -100,21 +133,128 @@ class _ItemsPageState extends State<ItemsPage> {
     );
   }
 
-  /// Barang dihapus dari halaman detail: segarkan daftar dan beri tahu user.
+  /// Pembaruan langsung di memori setelah edit dari halaman detail.
+  void _onUpdated(Item updated) {
+    final current = _items;
+    if (current != null) {
+      final index = current.indexWhere((e) => e.id == updated.id);
+      if (index != -1) {
+        setState(() {
+          final next = List<Item>.of(current);
+          next[index] = updated;
+          _items = next;
+        });
+      }
+    }
+  }
+
+  /// Barang dihapus dari halaman detail: hapus langsung dari daftar lalu
+  /// sinkronkan di latar belakang.
   void _onDeleted(Item item) {
-    _reload();
+    final current = _items;
+    if (current != null) {
+      setState(() {
+        _items = current.where((e) => e.id != item.id).toList();
+      });
+    }
+    _syncInBackground();
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text('Barang "${item.name}" dihapus.')));
   }
 
-  /// Buka form tambah barang; muat ulang daftar bila berhasil disimpan.
+  Future<bool> _confirmQuickDelete(Item item) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Hapus barang?'),
+        content: Text('Barang "${item.name}" akan dihapus dari katalog.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Batal'),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
+  }
+
+  /// Hapus optimistis dari geser kartu di tab Barang Saya: kartu langsung
+  /// hilang, lalu request DELETE dikirim; jika server menolak, kartu
+  /// dikembalikan ke posisi semula (rollback) beserta pesan error.
+  Future<void> _optimisticDelete(Item item) async {
+    final current = _items;
+    if (current == null) return;
+    final originalIndex = current.indexWhere((e) => e.id == item.id);
+    if (originalIndex == -1) return;
+    final scopeAtStart = _scope;
+    final filterAtStart = _filter;
+
+    setState(() {
+      _items = current.where((e) => e.id != item.id).toList();
+    });
+
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await _service.deleteItem(item.id);
+      if (!mounted) return;
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text('Barang "${item.name}" dihapus.')),
+        );
+      _syncInBackground();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      if (e.statusCode == 404) {
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(content: Text('Barang ini sudah tidak ada.')),
+          );
+        _syncInBackground();
+        return;
+      }
+      // Rollback: kembalikan barang ke posisi semula jika masih di tampilan sama.
+      if (_scope == scopeAtStart && _filter == filterAtStart && _items != null) {
+        setState(() {
+          final restored = List<Item>.of(_items!);
+          if (!restored.any((existing) => existing.id == item.id)) {
+            final insertAt = originalIndex.clamp(0, restored.length);
+            restored.insert(insertAt, item);
+          }
+          _items = restored;
+        });
+      }
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text('Gagal menghapus "${item.name}": ${e.message}')),
+        );
+    }
+  }
+
+  /// Buka form tambah barang; sisipkan langsung bila tanpa filter, lalu
+  /// sinkronkan dengan server.
   Future<void> _addItem() async {
     final saved = await Navigator.of(context).push<Item>(
       MaterialPageRoute(builder: (_) => ItemFormPage(service: _service)),
     );
     if (saved == null || !mounted) return;
-    _reload();
+    if (!_filter.isFiltered && _items != null) {
+      setState(() {
+        _items = [saved, ..._items!];
+      });
+    }
+    _syncInBackground();
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -122,17 +262,7 @@ class _ItemsPageState extends State<ItemsPage> {
       );
   }
 
-  Future<void> _refresh() async {
-    final next = _load(_filter);
-    setState(() {
-      _future = next;
-    });
-    try {
-      await next;
-    } on ApiException {
-      // Error ditampilkan oleh FutureBuilder.
-    }
-  }
+  Future<void> _refresh() => _fetch(_filter, showLoading: false);
 
   @override
   Widget build(BuildContext context) {
@@ -174,65 +304,63 @@ class _ItemsPageState extends State<ItemsPage> {
   }
 
   Widget _buildResults() {
-    return FutureBuilder<List<Item>>(
-      future: _future,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        if (snapshot.hasError) {
-          final error = snapshot.error;
-          // Barang Saya butuh login; pesannya berbeda dari gangguan jaringan.
-          if (error is ApiException && error.loginRequired) {
-            final onLogin = widget.onLoginTap;
-            return _MessageView(
-              icon: Icons.lock_outline,
-              message: 'Masuk terlebih dahulu untuk melihat barang milikmu.',
-              actionLabel: onLogin != null ? 'Masuk' : 'Coba lagi',
-              onAction: onLogin ?? _reload,
-              secondaryActionLabel: onLogin != null ? 'Coba lagi' : null,
-              onSecondaryAction: onLogin != null ? _reload : null,
-            );
-          }
-          return _MessageView(
-            icon: Icons.cloud_off,
-            message: error is ApiException
-                ? error.message
-                : 'Terjadi kesalahan tak terduga.',
-            actionLabel: 'Coba lagi',
-            onAction: _reload,
-          );
-        }
-        final items = snapshot.data ?? const <Item>[];
-        if (items.isEmpty) {
-          // Hasil kosong karena filter berbeda dari katalog yang memang kosong.
-          return _filter.isFiltered
-              ? _MessageView(
-                  icon: Icons.search_off,
-                  message: 'Tidak ada barang yang cocok dengan filter.',
-                  actionLabel: 'Reset filter',
-                  onAction: () => _apply(const ItemFilter()),
-                )
-              : _scope == ItemsScope.mine
-              ? _MessageView(
-                  icon: Icons.inventory_2_outlined,
-                  message: 'Kamu belum memiliki barang.',
-                  actionLabel: 'Tambah barang',
-                  onAction: _addItem,
-                )
-              : _MessageView(
-                  icon: Icons.inventory_2_outlined,
-                  message: 'Belum ada barang di katalog.',
-                  actionLabel: 'Muat ulang',
-                  onAction: _reload,
-                );
-        }
-        return ItemsListView(
-          items: items,
-          onTap: _openDetail,
-          onRefresh: _refresh,
+    if (_loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_error != null) {
+      final error = _error;
+      // Barang Saya butuh login; pesannya berbeda dari gangguan jaringan.
+      if (error is ApiException && error.loginRequired) {
+        final onLogin = widget.onLoginTap;
+        return _MessageView(
+          icon: Icons.lock_outline,
+          message: 'Masuk terlebih dahulu untuk melihat barang milikmu.',
+          actionLabel: onLogin != null ? 'Masuk' : 'Coba lagi',
+          onAction: onLogin ?? _reload,
+          secondaryActionLabel: onLogin != null ? 'Coba lagi' : null,
+          onSecondaryAction: onLogin != null ? _reload : null,
         );
-      },
+      }
+      return _MessageView(
+        icon: Icons.cloud_off,
+        message: error is ApiException
+            ? error.message
+            : 'Terjadi kesalahan tak terduga.',
+        actionLabel: 'Coba lagi',
+        onAction: _reload,
+      );
+    }
+    final items = _items ?? const <Item>[];
+    if (items.isEmpty) {
+      // Hasil kosong karena filter berbeda dari katalog yang memang kosong.
+      return _filter.isFiltered
+          ? _MessageView(
+              icon: Icons.search_off,
+              message: 'Tidak ada barang yang cocok dengan filter.',
+              actionLabel: 'Reset filter',
+              onAction: () => _apply(const ItemFilter()),
+            )
+          : _scope == ItemsScope.mine
+          ? _MessageView(
+              icon: Icons.inventory_2_outlined,
+              message: 'Kamu belum memiliki barang.',
+              actionLabel: 'Tambah barang',
+              onAction: _addItem,
+            )
+          : _MessageView(
+              icon: Icons.inventory_2_outlined,
+              message: 'Belum ada barang di katalog.',
+              actionLabel: 'Muat ulang',
+              onAction: _reload,
+            );
+    }
+    final allowQuickDelete = _scope == ItemsScope.mine;
+    return ItemsListView(
+      items: items,
+      onTap: _openDetail,
+      onRefresh: _refresh,
+      confirmDismiss: allowQuickDelete ? _confirmQuickDelete : null,
+      onDismissed: allowQuickDelete ? _optimisticDelete : null,
     );
   }
 }

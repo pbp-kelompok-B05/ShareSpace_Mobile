@@ -30,11 +30,20 @@ class ItemsListView extends StatefulWidget {
     required this.items,
     required this.onTap,
     this.onRefresh,
+    this.confirmDismiss,
+    this.onDismissed,
   });
 
   final List<Item> items;
   final ValueChanged<Item> onTap;
   final Future<void> Function()? onRefresh;
+
+  /// Konfirmasi sebelum kartu dihapus lewat geser (mis. dialog konfirmasi).
+  final Future<bool> Function(Item item)? confirmDismiss;
+
+  /// Dipanggil setelah kartu digeser dan dikonfirmasi (untuk hapus optimistis).
+  /// Hanya berlaku pada barang yang tersedia (`isAvailable`).
+  final ValueChanged<Item>? onDismissed;
 
   @override
   State<ItemsListView> createState() => _ItemsListViewState();
@@ -163,7 +172,45 @@ class _ItemsListViewState extends State<ItemsListView>
 
   Widget _card(int index, bool reduceMotion) {
     final item = widget.items[index];
-    final card = ItemCard(item: item, onTap: () => widget.onTap(item));
+    Widget card = ItemCard(item: item, onTap: () => widget.onTap(item));
+    final onDismissed = widget.onDismissed;
+    if (onDismissed != null && item.isAvailable) {
+      card = Dismissible(
+        key: ValueKey('item-dismiss-${item.id}'),
+        direction: DismissDirection.endToStart,
+        confirmDismiss: (_) =>
+            widget.confirmDismiss?.call(item) ?? Future.value(true),
+        onDismissed: (_) => onDismissed(item),
+        background: _buildDismissBackground(context),
+        child: card,
+      );
+    }
     return reduceMotion ? card : _reveal(index, card);
+  }
+
+  Widget _buildDismissBackground(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.errorContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      alignment: Alignment.centerRight,
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.delete_outline, color: scheme.onErrorContainer),
+          const SizedBox(width: 6),
+          Text(
+            'Hapus',
+            style: TextStyle(
+              color: scheme.onErrorContainer,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

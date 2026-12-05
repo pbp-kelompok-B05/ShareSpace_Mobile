@@ -212,4 +212,109 @@ void main() {
     expect(find.byTooltip('Hapus barang'), findsNothing);
     expect(find.byTooltip('Edit barang'), findsNothing);
   });
+
+  group('hapus optimistis (geser di Barang Saya)', () {
+    Future<void> pumpMine(
+      WidgetTester tester,
+      ItemService service,
+    ) async {
+      tester.view.physicalSize = const Size(500, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: ItemsPage(service: service)),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Barang Saya'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets(
+        'geser + konfirmasi langsung hilangkan kartu sebelum DELETE selesai',
+        (tester) async {
+      final deleteCompleter = Completer<http.Response>();
+      final items = [
+        sampleItemJson(id: 1, name: 'Sepeda Lipat'),
+        sampleItemJson(id: 2, name: 'Kamera Analog'),
+      ];
+      final service = ItemService(
+        baseUrl: 'http://test.local',
+        client: MockClient((request) async {
+          if (request.method == 'DELETE') return deleteCompleter.future;
+          return _json(items, 200);
+        }),
+      );
+
+      await pumpMine(tester, service);
+      expect(find.text('Sepeda Lipat'), findsOneWidget);
+
+      await tester.drag(find.text('Sepeda Lipat'), const Offset(-400, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Hapus barang?'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(TextButton, 'Hapus'));
+      await tester.pumpAndSettle();
+
+      // Optimistis: kartu sudah hilang padahal DELETE belum dibalas server.
+      expect(find.text('Sepeda Lipat'), findsNothing);
+      expect(find.text('Kamera Analog'), findsOneWidget);
+
+      items.removeWhere((e) => e['id'] == 1);
+      deleteCompleter.complete(http.Response('', 204));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Barang "Sepeda Lipat" dihapus.'), findsOneWidget);
+      expect(find.text('Sepeda Lipat'), findsNothing);
+    });
+
+    testWidgets('rollback saat DELETE gagal dan tampilkan pesan error',
+        (tester) async {
+      final deleteCompleter = Completer<http.Response>();
+      final items = [
+        sampleItemJson(id: 1, name: 'Sepeda Lipat'),
+        sampleItemJson(id: 2, name: 'Kamera Analog'),
+      ];
+      final service = ItemService(
+        baseUrl: 'http://test.local',
+        client: MockClient((request) async {
+          if (request.method == 'DELETE') return deleteCompleter.future;
+          return _json(items, 200);
+        }),
+      );
+
+      await pumpMine(tester, service);
+
+      await tester.drag(find.text('Sepeda Lipat'), const Offset(-400, 0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Hapus'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sepeda Lipat'), findsNothing);
+
+      // Server menolak dengan 403.
+      deleteCompleter.complete(_json({
+        'detail': 'Barang sedang dipinjam sehingga tidak dapat dihapus.',
+      }, 403));
+      await tester.pumpAndSettle();
+
+      // Rollback: kartu muncul kembali dan SnackBar error tampil.
+      expect(find.text('Sepeda Lipat'), findsOneWidget);
+      expect(find.textContaining('Gagal menghapus "Sepeda Lipat"'),
+          findsOneWidget);
+    });
+
+    testWidgets('barang yang sedang dipinjam tidak bisa digeser hapus',
+        (tester) async {
+      final service = ItemService(
+        baseUrl: 'http://test.local',
+        client: MockClient((_) async => _json([
+              sampleItemJson(id: 1, name: 'Tenda Dipinjam', isAvailable: false),
+            ], 200)),
+      );
+
+      await pumpMine(tester, service);
+
+      expect(find.text('Tenda Dipinjam'), findsOneWidget);
+      expect(find.byType(Dismissible), findsNothing);
+    });
+  });
 }
