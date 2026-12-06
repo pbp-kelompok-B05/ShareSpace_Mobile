@@ -1,30 +1,31 @@
 import 'package:flutter/material.dart';
-import 'package:sharespace_mobile/screens/auth_help_form.dart';
-import 'package:sharespace_mobile/screens/auth_profile_form.dart';
+
+import 'auth_help_form.dart';
+import 'auth_profile_form.dart';
 
 /// Halaman Profil & Akun (Modul 1: Autentikasi & Manajemen Akun).
 class AuthProfilePage extends StatefulWidget {
-  final bool showAppBar;
-
   const AuthProfilePage({super.key, this.showAppBar = true});
+
+  final bool showAppBar;
 
   @override
   State<AuthProfilePage> createState() => _AuthProfilePageState();
 }
 
 class _AuthProfilePageState extends State<AuthProfilePage> {
-  String _fullName = 'Azka Nur Jauhar';
-  final String _username = 'azka.nur';
-  final String _email = 'azka.nur@ui.ac.id';
-  String _npm = '2506612410';
-  final String _authProvider = 'SSO UI';
+  String _fullName = 'Pengguna ShareSpace';
+  final String _username = 'nama.pengguna';
+  final String _email = 'pengguna@example.com';
+  String _npm = '2500000000';
+  final String _authProvider = 'Lokal';
   final bool _isVerified = true;
-  String _phoneNumber = '081234567890';
-  String _address = 'Kukusan Teknik, Beji, Depok';
+  String _phoneNumber = '081200000000';
+  String _address = 'Depok, Jawa Barat';
   String _profilePictureUrl = '';
 
   String _getInitials(String name) {
-    final List<String> parts = name.trim().split(RegExp(r'\s+'));
+    final parts = name.trim().split(RegExp(r'\s+'));
     if (parts.isEmpty || parts.first.isEmpty) {
       return 'SS';
     }
@@ -35,10 +36,9 @@ class _AuthProfilePageState extends State<AuthProfilePage> {
   }
 
   Future<void> _openEditProfileForm() async {
-    final Map<String, String>? updatedProfile =
-        await Navigator.push<Map<String, String>>(
+    final updatedProfile = await Navigator.push<Map<String, String>>(
       context,
-      MaterialPageRoute(
+      MaterialPageRoute<Map<String, String>>(
         builder: (context) => AuthProfileFormPage(
           initialFullName: _fullName,
           initialNpm: _npm,
@@ -61,288 +61,266 @@ class _AuthProfilePageState extends State<AuthProfilePage> {
     }
   }
 
+  void _openHelpForm() {
+    Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(builder: (context) => const AuthHelpFormPage()),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final Widget content = SingleChildScrollView(
-      padding: const EdgeInsets.all(16.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // === Kartu Identitas Profil Pengguna ===
-          Card(
-            elevation: 2.0,
-            color: Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14.0),
-              side: const BorderSide(color: Color(0xFFD9EEA9)),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
+    final content = Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // === Kartu Identitas & Informasi Akun ===
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      CircleAvatar(
-                        radius: 30.0,
-                        backgroundColor: const Color(0xFF216C4C),
-                        child: Text(
-                          _getInitials(_fullName),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 20.0,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 14.0),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              _fullName,
-                              style: const TextStyle(
-                                fontSize: 18.0,
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          CircleAvatar(
+                            radius: 30,
+                            backgroundColor: scheme.primary,
+                            foregroundColor: scheme.onPrimary,
+                            child: Text(
+                              _getInitials(_fullName),
+                              style: textTheme.titleLarge?.copyWith(
+                                color: scheme.onPrimary,
                                 fontWeight: FontWeight.bold,
-                                color: Color(0xFF1C3029),
                               ),
                             ),
-                            const SizedBox(height: 2.0),
-                            Text(
-                              '@$_username • $_email',
-                              style: const TextStyle(
-                                fontSize: 13.0,
-                                color: Color(0xFF184C38),
-                              ),
-                            ),
-                            const SizedBox(height: 8.0),
-                            Wrap(
-                              spacing: 8.0,
-                              runSpacing: 6.0,
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10.0,
-                                    vertical: 4.0,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFD9EEA9),
-                                    borderRadius: BorderRadius.circular(20.0),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        _isVerified
-                                            ? Icons.verified
-                                            : Icons.hourglass_empty,
-                                        size: 15.0,
-                                        color: const Color(0xFF184C38),
-                                      ),
-                                      const SizedBox(width: 4.0),
-                                      Text(
-                                        _isVerified
-                                            ? 'Civitas UI Terverifikasi'
-                                            : 'Belum Terverifikasi',
-                                        style: const TextStyle(
-                                          fontSize: 12.0,
-                                          fontWeight: FontWeight.w600,
-                                          color: Color(0xFF1C3029),
-                                        ),
-                                      ),
-                                    ],
+                                Text(
+                                  _fullName,
+                                  style: textTheme.titleLarge?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                    color: scheme.onSurface,
                                   ),
                                 ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10.0,
-                                    vertical: 4.0,
+                                const SizedBox(height: 2),
+                                Text(
+                                  '@$_username • $_email',
+                                  style: textTheme.bodyMedium?.copyWith(
+                                    color: scheme.onSurfaceVariant,
                                   ),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFF6F7F1),
-                                    borderRadius: BorderRadius.circular(20.0),
-                                    border: Border.all(
-                                      color: const Color(0xFF216C4C),
+                                ),
+                                const SizedBox(height: 10),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 6,
+                                  children: [
+                                    _StatusPill(
+                                      icon: _isVerified
+                                          ? Icons.verified_outlined
+                                          : Icons.hourglass_empty,
+                                      label: _isVerified
+                                          ? 'Akun Terverifikasi'
+                                          : 'Belum Terverifikasi',
+                                      backgroundColor: scheme.secondary,
+                                      foregroundColor: scheme.onSecondary,
                                     ),
-                                  ),
-                                  child: Text(
-                                    'Autentikasi: $_authProvider',
-                                    style: const TextStyle(
-                                      fontSize: 12.0,
-                                      fontWeight: FontWeight.w600,
-                                      color: Color(0xFF184C38),
+                                    _StatusPill(
+                                      icon: Icons.lock_outline,
+                                      label: 'Autentikasi: $_authProvider',
+                                      backgroundColor: scheme.surface,
+                                      foregroundColor: scheme.onSurface,
+                                      borderColor: scheme.outline,
                                     ),
-                                  ),
+                                  ],
                                 ),
                               ],
                             ),
-                          ],
+                          ),
+                        ],
+                      ),
+                      const Divider(height: 28),
+                      Text(
+                        'Informasi Akun',
+                        style: textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: scheme.onSurface,
                         ),
                       ),
+                      const SizedBox(height: 12),
+                      _ProfileDetailRow(
+                        icon: Icons.badge_outlined,
+                        label: 'NPM',
+                        value: _npm.isEmpty ? '-' : _npm,
+                      ),
+                      const SizedBox(height: 10),
+                      _ProfileDetailRow(
+                        icon: Icons.phone_outlined,
+                        label: 'Nomor Kontak',
+                        value: _phoneNumber.isEmpty ? '-' : _phoneNumber,
+                      ),
+                      const SizedBox(height: 10),
+                      _ProfileDetailRow(
+                        icon: Icons.home_outlined,
+                        label: 'Domisili / Kost',
+                        value: _address.isEmpty ? '-' : _address,
+                      ),
+                      if (_profilePictureUrl.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        _ProfileDetailRow(
+                          icon: Icons.link_outlined,
+                          label: 'URL Foto Profil',
+                          value: _profilePictureUrl,
+                        ),
+                      ],
                     ],
                   ),
-                  const Divider(height: 24.0),
-                  _ProfileDetailRow(
-                    icon: Icons.badge_outlined,
-                    label: 'NPM',
-                    value: _npm.isEmpty ? '-' : _npm,
-                  ),
-                  const SizedBox(height: 10.0),
-                  _ProfileDetailRow(
-                    icon: Icons.phone_outlined,
-                    label: 'Nomor Kontak',
-                    value: _phoneNumber.isEmpty ? '-' : _phoneNumber,
-                  ),
-                  const SizedBox(height: 10.0),
-                  _ProfileDetailRow(
-                    icon: Icons.home_outlined,
-                    label: 'Domisili / Kost',
-                    value: _address.isEmpty ? '-' : _address,
-                  ),
-                  if (_profilePictureUrl.isNotEmpty) ...[
-                    const SizedBox(height: 10.0),
-                    _ProfileDetailRow(
-                      icon: Icons.link_outlined,
-                      label: 'URL Foto Profil',
-                      value: _profilePictureUrl,
-                    ),
-                  ],
-                ],
+                ),
               ),
-            ),
-          ),
-          const SizedBox(height: 16.0),
+              const SizedBox(height: 16),
 
-          // === Kartu Ringkasan Trust Score & Reputasi Komunitas ===
-          Card(
-            elevation: 2.0,
-            color: const Color(0xFF184C38),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14.0),
-            ),
-            child: const Padding(
-              padding: EdgeInsets.all(16.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              // === Kartu Trust Score & Reputasi ===
+              Card(
+                color: scheme.primary,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              'Trust Score & Reputasi',
+                              style: textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.bold,
+                                color: scheme.onPrimary,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: scheme.onPrimary.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              'Sangat Terpercaya',
+                              style: textTheme.labelSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: scheme.onPrimary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
                       Text(
-                        'Trust Score & Reputasi',
-                        style: TextStyle(
-                          fontSize: 16.0,
+                        '92 / 100',
+                        style: textTheme.headlineMedium?.copyWith(
                           fontWeight: FontWeight.bold,
-                          color: Colors.white,
+                          color: scheme.onPrimary,
                         ),
                       ),
-                      Chip(
-                        label: Text(
-                          'Sangat terpercaya',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF1C3029),
-                            fontSize: 12.0,
+                      const SizedBox(height: 8),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: LinearProgressIndicator(
+                          value: 0.92,
+                          minHeight: 8,
+                          backgroundColor: scheme.onPrimary.withValues(
+                            alpha: 0.22,
+                          ),
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            scheme.onPrimary,
                           ),
                         ),
-                        backgroundColor: Color(0xFFD9EEA9),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        'Rekam jejak peminjaman dan pengembalian yang baik meningkatkan kepercayaan di komunitas ShareSpace.',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: scheme.onPrimary.withValues(alpha: 0.9),
+                        ),
                       ),
                     ],
                   ),
-                  SizedBox(height: 8.0),
-                  Text(
-                    '92 / 100',
-                    style: TextStyle(
-                      fontSize: 30.0,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFFD9EEA9),
+                ),
+              ),
+              const SizedBox(height: 12),
+
+              // === Ringkasan Statistik Reputasi ===
+              const Row(
+                children: [
+                  Expanded(
+                    child: _ReputationStatCard(
+                      title: 'Rata-rata Rating',
+                      content: '4,9 / 5,0',
+                      icon: Icons.star_outline,
                     ),
                   ),
-                  SizedBox(height: 4.0),
-                  Text(
-                    'Pengguna memiliki reputasi luar biasa dan rekam jejak yang sangat terpercaya di komunitas ShareSpace.',
-                    style: TextStyle(
-                      fontSize: 13.0,
-                      color: Colors.white,
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: _ReputationStatCard(
+                      title: 'Total Ulasan',
+                      content: '12 Ulasan',
+                      icon: Icons.forum_outlined,
+                    ),
+                  ),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: _ReputationStatCard(
+                      title: 'Pinjaman Selesai',
+                      content: '18 Transaksi',
+                      icon: Icons.check_circle_outline,
                     ),
                   ),
                 ],
               ),
-            ),
-          ),
-          const SizedBox(height: 12.0),
-          const Row(
-            children: [
-              Expanded(
-                child: _ReputationStatCard(
-                  title: 'Rata-rata Rating',
-                  content: '4,9 / 5,0',
-                  icon: Icons.star_outline,
-                ),
+              const SizedBox(height: 20),
+
+              // === Aksi Pengelolaan Akun ===
+              FilledButton.icon(
+                onPressed: _openEditProfileForm,
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text('Edit Profil Pengguna'),
               ),
-              SizedBox(width: 8.0),
-              Expanded(
-                child: _ReputationStatCard(
-                  title: 'Total Ulasan',
-                  content: '12 Ulasan',
-                  icon: Icons.forum_outlined,
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                  side: BorderSide(color: scheme.primary),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(9),
+                  ),
                 ),
-              ),
-              SizedBox(width: 8.0),
-              Expanded(
-                child: _ReputationStatCard(
-                  title: 'Pinjaman Selesai',
-                  content: '18 Transaksi',
-                  icon: Icons.check_circle_outline,
-                ),
+                onPressed: _openHelpForm,
+                icon: const Icon(Icons.help_outline),
+                label: const Text('Bantuan Login & Kendala Akun'),
               ),
             ],
           ),
-          const SizedBox(height: 20.0),
-
-          // === Tombol Navigasi ke Form Edit Profil & Bantuan Login ===
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF216C4C),
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 14.0),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10.0),
-              ),
-            ),
-            onPressed: _openEditProfileForm,
-            icon: const Icon(Icons.edit_outlined),
-            label: const Text(
-              'Edit Profil Pengguna',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-          ),
-          const SizedBox(height: 10.0),
-          OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: const Color(0xFF184C38),
-              side: const BorderSide(color: Color(0xFF216C4C), width: 1.5),
-              padding: const EdgeInsets.symmetric(vertical: 14.0),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10.0),
-              ),
-            ),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => const AuthHelpFormPage(),
-                ),
-              );
-            },
-            icon: const Icon(Icons.help_outline),
-            label: const Text(
-              'Bantuan Login & Kendala Akun',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-          ),
-        ],
+        ),
       ),
     );
 
@@ -351,63 +329,92 @@ class _AuthProfilePageState extends State<AuthProfilePage> {
     }
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'Profil & Akun',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
-        backgroundColor: const Color(0xFF216C4C),
-        iconTheme: const IconThemeData(color: Colors.white),
-      ),
-      backgroundColor: const Color(0xFFF6F7F1),
+      appBar: AppBar(title: const Text('Profil & Akun')),
       body: content,
     );
   }
 }
 
-class _ReputationStatCard extends StatelessWidget {
-  final String title;
-  final String content;
-  final IconData icon;
+class _StatusPill extends StatelessWidget {
+  const _StatusPill({
+    required this.icon,
+    required this.label,
+    required this.backgroundColor,
+    required this.foregroundColor,
+    this.borderColor,
+  });
 
+  final IconData icon;
+  final String label;
+  final Color backgroundColor;
+  final Color foregroundColor;
+  final Color? borderColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(20),
+        border: borderColor != null ? Border.all(color: borderColor!) : null,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: foregroundColor),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: textTheme.labelSmall?.copyWith(
+              fontWeight: FontWeight.w600,
+              color: foregroundColor,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ReputationStatCard extends StatelessWidget {
   const _ReputationStatCard({
     required this.title,
     required this.content,
     required this.icon,
   });
 
+  final String title;
+  final String content;
+  final IconData icon;
+
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
     return Card(
-      elevation: 1.5,
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12.0),
-        side: const BorderSide(color: Color(0xFFD9EEA9)),
-      ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 12.0),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
         child: Column(
           children: [
-            Icon(icon, size: 20.0, color: const Color(0xFF216C4C)),
-            const SizedBox(height: 6.0),
+            Icon(icon, size: 22, color: scheme.primary),
+            const SizedBox(height: 6),
             Text(
               title,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 11.0,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFF184C38),
+              style: textTheme.labelSmall?.copyWith(
+                color: scheme.onSurfaceVariant,
               ),
             ),
-            const SizedBox(height: 4.0),
+            const SizedBox(height: 4),
             Text(
               content,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 13.0,
+              style: textTheme.bodyMedium?.copyWith(
                 fontWeight: FontWeight.bold,
-                color: Color(0xFF1C3029),
+                color: scheme.onSurface,
               ),
             ),
           ],
@@ -418,41 +425,40 @@ class _ReputationStatCard extends StatelessWidget {
 }
 
 class _ProfileDetailRow extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String value;
-
   const _ProfileDetailRow({
     required this.icon,
     required this.label,
     required this.value,
   });
 
+  final IconData icon;
+  final String label;
+  final String value;
+
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 18.0, color: const Color(0xFF216C4C)),
-        const SizedBox(width: 10.0),
+        Icon(icon, size: 18, color: scheme.primary),
+        const SizedBox(width: 10),
         SizedBox(
-          width: 120.0,
+          width: 118,
           child: Text(
             label,
-            style: const TextStyle(
+            style: textTheme.bodySmall?.copyWith(
               fontWeight: FontWeight.w600,
-              color: Color(0xFF184C38),
-              fontSize: 13.0,
+              color: scheme.onSurfaceVariant,
             ),
           ),
         ),
         Expanded(
           child: Text(
             value,
-            style: const TextStyle(
-              color: Color(0xFF1C3029),
-              fontSize: 13.0,
-            ),
+            style: textTheme.bodyMedium?.copyWith(color: scheme.onSurface),
           ),
         ),
       ],
