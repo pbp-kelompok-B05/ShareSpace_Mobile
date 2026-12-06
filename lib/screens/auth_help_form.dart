@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../services/auth_api_client.dart';
 
 /// Halaman formulir permohonan bantuan login / kendala akun (Modul 1).
 class AuthHelpFormPage extends StatefulWidget {
@@ -14,6 +17,7 @@ class _AuthHelpFormPageState extends State<AuthHelpFormPage> {
   String _contactEmail = '';
   String _issueType = 'forgot_password';
   String _message = '';
+  bool _isSubmitting = false;
 
   static const Map<String, String> _issueTypes = {
     'forgot_password': 'Lupa Password Akun Lokal',
@@ -21,58 +25,83 @@ class _AuthHelpFormPageState extends State<AuthHelpFormPage> {
     'other': 'Kendala Login Lainnya',
   };
 
-  void _submit() {
+  Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) {
       return;
     }
 
-    final savedAccount = _emailOrUsername.trim();
-    final savedContact = _contactEmail.trim();
-    final savedIssueLabel = _issueTypes[_issueType] ?? _issueType;
-    final savedMessage = _message.trim();
+    setState(() {
+      _isSubmitting = true;
+    });
 
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Permohonan Bantuan Diterima'),
-          content: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  'Jika akun terdaftar pada sistem, tim admin akan menghubungi email kontak yang Anda cantumkan.',
-                ),
-                const SizedBox(height: 12),
-                Text('Akun: $savedAccount'),
-                const SizedBox(height: 4),
-                Text('Email Kontak: $savedContact'),
-                const SizedBox(height: 4),
-                Text('Jenis Kendala: $savedIssueLabel'),
-                const SizedBox(height: 4),
-                Text('Detail: $savedMessage'),
-              ],
+    try {
+      final detailMessage = await context
+          .read<AuthApiClient>()
+          .submitHelpRequest(
+            emailOrUsername: _emailOrUsername,
+            contactEmail: _contactEmail,
+            issueType: _issueType,
+            message: _message,
+          );
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+      });
+
+      final savedAccount = _emailOrUsername.trim();
+      final savedContact = _contactEmail.trim();
+      final savedIssueLabel = _issueTypes[_issueType] ?? _issueType;
+
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) {
+          return AlertDialog(
+            title: const Text('Permohonan Bantuan Diterima'),
+            content: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(detailMessage),
+                  const SizedBox(height: 12),
+                  Text('Akun: $savedAccount'),
+                  const SizedBox(height: 4),
+                  Text('Email Kontak: $savedContact'),
+                  const SizedBox(height: 4),
+                  Text('Jenis Kendala: $savedIssueLabel'),
+                ],
+              ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext);
-                _formKey.currentState!.reset();
-                setState(() {
-                  _emailOrUsername = '';
-                  _contactEmail = '';
-                  _issueType = 'forgot_password';
-                  _message = '';
-                });
-              },
-              child: const Text('OK'),
-            ),
-          ],
-        );
-      },
-    );
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('OK'),
+              ),
+            ],
+          );
+        },
+      );
+
+      if (!mounted) return;
+      _formKey.currentState!.reset();
+      setState(() {
+        _emailOrUsername = '';
+        _contactEmail = '';
+        _issueType = 'forgot_password';
+        _message = '';
+      });
+    } on AuthApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
+    }
   }
 
   @override
@@ -81,7 +110,7 @@ class _AuthHelpFormPageState extends State<AuthHelpFormPage> {
     final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Bantuan Login & Kendala Akun')),
+      appBar: AppBar(title: const Text('Bantuan Kendala Login')),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
@@ -97,7 +126,7 @@ class _AuthHelpFormPageState extends State<AuthHelpFormPage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        'Laporkan Kendala Akun',
+                        'Bantuan Kendala Login',
                         style: textTheme.titleLarge?.copyWith(
                           fontWeight: FontWeight.bold,
                           color: scheme.onSurface,
@@ -105,9 +134,37 @@ class _AuthHelpFormPageState extends State<AuthHelpFormPage> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Isi formulir berikut jika Anda mengalami kendala saat masuk ke akun ShareSpace.',
+                        'Kirimkan rincian akun dan kendala login Anda ke tim admin ShareSpace.',
                         style: textTheme.bodyMedium?.copyWith(
                           color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: scheme.secondary.withValues(alpha: 0.35),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: scheme.outline),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.info_outline,
+                              size: 18,
+                              color: scheme.primary,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Catatan untuk Pengguna SSO UI & Google: akun yang terdaftar lewat Google atau SSO UI tidak memerlukan password lokal.',
+                                style: textTheme.bodySmall?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       const SizedBox(height: 20),
@@ -174,13 +231,15 @@ class _AuthHelpFormPageState extends State<AuthHelpFormPage> {
                               ),
                             )
                             .toList(),
-                        onChanged: (newValue) {
-                          if (newValue != null) {
-                            setState(() {
-                              _issueType = newValue;
-                            });
-                          }
-                        },
+                        onChanged: _isSubmitting
+                            ? null
+                            : (newValue) {
+                                if (newValue != null) {
+                                  setState(() {
+                                    _issueType = newValue;
+                                  });
+                                }
+                              },
                       ),
                       const SizedBox(height: 16),
 
@@ -206,8 +265,17 @@ class _AuthHelpFormPageState extends State<AuthHelpFormPage> {
 
                       // === Tombol Kirim Permohonan ===
                       FilledButton(
-                        onPressed: _submit,
-                        child: const Text('Kirim Permohonan'),
+                        onPressed: _isSubmitting ? null : _submit,
+                        child: _isSubmitting
+                            ? SizedBox(
+                                height: 20,
+                                width: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: scheme.onPrimary,
+                                ),
+                              )
+                            : const Text('Kirim Permohonan Bantuan'),
                       ),
                     ],
                   ),

@@ -28,6 +28,9 @@ class ApiConfig {
   static const String authTokenPath = '/api/v1/auth/token/';
   static const String authRegisterPath = '/api/v1/auth/register/';
   static const String authLogoutPath = '/api/v1/auth/logout/';
+  static const String authProfilesPath = '/api/v1/auth/profiles/';
+  static const String authProfileMePath = '/api/v1/auth/profiles/me/';
+  static const String authHelpRequestsPath = '/api/v1/auth/help-requests/';
 
   /// Endpoint Modul 2 (app `items` di Django).
   static const String itemsPath = '/api/v1/items/';

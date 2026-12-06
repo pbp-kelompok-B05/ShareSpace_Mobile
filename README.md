@@ -157,10 +157,13 @@ Kedua endpoint berdasarkan `username` mengembalikan `404` jika pengguna tidak di
 
 | Method | Endpoint | Akses | Deskripsi |
 | --- | --- | --- | --- |
-| `GET`, `HEAD` | `/api/v1/auth/profiles/` | Publik (read-only) | Daftar profil publik pengguna aktif (mendukung `?q=`, tanpa data kontak/alamat privat). |
+| `POST` | `/api/v1/auth/token/` | Publik | Masuk dengan `username` dan `password`, mengembalikan DRF auth token (`Token <key>`). |
+| `POST` | `/api/v1/auth/register/` | Publik (rate-limited) | Mendaftarkan akun lokal baru, membuat `UserProfile`, dan langsung mengembalikan token. |
+| `POST` | `/api/v1/auth/logout/` | Pengguna login (`IsAuthenticated`) | Menghapus token autentikasi aktif di server (`204 No Content`). |
+| `GET`, `HEAD` | `/api/v1/auth/profiles/?q=<kata>` | Pengguna login (`IsAuthenticated`) | Mencari profil pengguna aktif non-staff berdasarkan kata kunci (mengembalikan `[]` jika `?q=` kosong, tanpa data kontak/alamat privat). |
 | `GET`, `HEAD`, `PUT`, `PATCH` | `/api/v1/auth/profiles/me/` | Pengguna login (`IsAuthenticated`) | Mengambil dan memperbarui profil milik pengguna sendiri beserta ringkasan reputasi & Trust Score. |
-| `GET`, `HEAD` | `/api/v1/auth/profiles/<str:username>/` | Publik (read-only) | Detail profil publik pengguna berdasarkan `username` beserta ringkasan reputasi. |
-| `POST` | `/api/v1/auth/help-requests/` | Tamu belum login | Mengirim permohonan bantuan login / kendala akun dengan respons netral anti-enumeration. |
+| `GET`, `HEAD` | `/api/v1/auth/profiles/<str:username>/` | Pengguna login (`IsAuthenticated`) | Detail profil pengguna aktif non-staff berdasarkan `username` beserta ringkasan reputasi. |
+| `POST` | `/api/v1/auth/help-requests/` | Tamu belum login (rate-limited) | Mengirim permohonan bantuan login / kendala akun dengan respons netral anti-enumeration. |
 | `GET`, `POST` | `/api-auth/login/` | Publik | Route login sesi bawaan *Browsable API* DRF (bukan endpoint JSON untuk Flutter). |
 | `POST` | `/api-auth/logout/` | Pengguna login | Route logout sesi bawaan *Browsable API* DRF (bukan endpoint JSON untuk Flutter). |
 

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../config/api_config.dart';
+import '../models/user_profile.dart';
 
 /// Exception saat permintaan autentikasi ke API DRF gagal (status non-2xx).
 class AuthApiException implements Exception {
@@ -94,6 +95,140 @@ class AuthApiClient {
       ),
     );
     _ensureSuccess(response);
+  }
+
+  Future<UserProfile> fetchMyProfile({required String token}) async {
+    final response = await _send(
+      () => _client.get(
+        _uri(ApiConfig.authProfileMePath),
+        headers: {
+          'Accept': 'application/json',
+          'Authorization': 'Token $token',
+        },
+      ),
+    );
+    _ensureSuccess(response);
+    final decoded =
+        jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    return UserProfile.fromJson(decoded);
+  }
+
+  Future<UserProfile> updateMyProfile({
+    required String token,
+    required String fullName,
+    required String npm,
+    required String phoneNumber,
+    required String address,
+    required String profilePictureUrl,
+    bool includeNpm = true,
+  }) async {
+    final payload = <String, dynamic>{
+      'full_name': fullName.trim(),
+      'phone_number': phoneNumber.trim(),
+      'address': address.trim(),
+      'profile_picture_url': profilePictureUrl.trim(),
+    };
+    if (includeNpm) {
+      payload['npm'] = npm.trim();
+    }
+
+    final response = await _send(
+      () => _client.patch(
+        _uri(ApiConfig.authProfileMePath),
+        headers: {
+          'Accept': 'application/json',
+          'Content-Type': 'application/json; charset=UTF-8',
+          'Authorization': 'Token $token',
+        },
+        body: jsonEncode(payload),
+      ),
+    );
+    _ensureSuccess(response);
+    final decoded =
+        jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    return UserProfile.fromJson(decoded);
+  }
+
+  Future<List<PublicUserProfile>> fetchPublicProfiles({
+    required String token,
+    required String query,
+  }) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) {
+      return const [];
+    }
+    final uri = _uri(ApiConfig.authProfilesPath)
+        .replace(queryParameters: <String, String>{'q': trimmed});
+    final response = await _send(
+      () => _client.get(
+        uri,
+        headers: {
+          'Accept': 'application/json',
+          'Authorization': 'Token $token',
+        },
+      ),
+    );
+    _ensureSuccess(response);
+    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    if (decoded is! List) {
+      return const [];
+    }
+    return decoded
+        .whereType<Map<String, dynamic>>()
+        .map(PublicUserProfile.fromJson)
+        .toList();
+  }
+
+  Future<PublicUserProfile> fetchPublicProfileDetail(
+    String username, {
+    required String token,
+  }) async {
+    final encoded = Uri.encodeComponent(username.trim());
+    final response = await _send(
+      () => _client.get(
+        _uri('${ApiConfig.authProfilesPath}$encoded/'),
+        headers: {
+          'Accept': 'application/json',
+          'Authorization': 'Token $token',
+        },
+      ),
+    );
+    _ensureSuccess(response);
+    final decoded =
+        jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    return PublicUserProfile.fromJson(decoded);
+  }
+
+  /// Mengirim permohonan bantuan login tanpa token (izin backend: IsUnauthenticatedOnly).
+  Future<String> submitHelpRequest({
+    required String emailOrUsername,
+    required String contactEmail,
+    required String issueType,
+    required String message,
+  }) async {
+    final response = await _send(
+      () => _client.post(
+        _uri(ApiConfig.authHelpRequestsPath),
+        headers: const {
+          'Accept': 'application/json',
+          'Content-Type': 'application/json; charset=UTF-8',
+        },
+        body: jsonEncode({
+          'email_or_username': emailOrUsername.trim(),
+          'contact_email': contactEmail.trim(),
+          'issue_type': issueType,
+          'message': message.trim(),
+        }),
+      ),
+    );
+    _ensureSuccess(response);
+    final decoded =
+        jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    final detail = decoded['detail'];
+    if (detail is String && detail.isNotEmpty) {
+      return detail;
+    }
+    return 'Permohonan bantuan Anda telah diterima.';
   }
 
   Future<http.Response> _send(Future<http.Response> Function() request) async {

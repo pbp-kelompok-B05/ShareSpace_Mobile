@@ -1,21 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-/// Halaman formulir untuk mengubah data profil pengguna ShareSpace (Modul 1).
+import '../models/user_profile.dart';
+import '../services/auth_api_client.dart';
+import '../services/auth_state.dart';
+
+/// Halaman formulir ubah profil & kontak (selaras dengan `edit_profile_content.html` web).
 class AuthProfileFormPage extends StatefulWidget {
-  const AuthProfileFormPage({
-    super.key,
-    this.initialFullName = '',
-    this.initialNpm = '',
-    this.initialPhoneNumber = '',
-    this.initialAddress = '',
-    this.initialProfilePictureUrl = '',
-  });
+  const AuthProfileFormPage({super.key, required this.initialProfile});
 
-  final String initialFullName;
-  final String initialNpm;
-  final String initialPhoneNumber;
-  final String initialAddress;
-  final String initialProfilePictureUrl;
+  final UserProfile initialProfile;
 
   @override
   State<AuthProfileFormPage> createState() => _AuthProfileFormPageState();
@@ -28,95 +22,86 @@ class _AuthProfileFormPageState extends State<AuthProfileFormPage> {
   late String _phoneNumber;
   late String _address;
   late String _profilePictureUrl;
+  bool _isSubmitting = false;
 
   @override
   void initState() {
     super.initState();
-    _fullName = widget.initialFullName;
-    _npm = widget.initialNpm;
-    _phoneNumber = widget.initialPhoneNumber;
-    _address = widget.initialAddress;
-    _profilePictureUrl = widget.initialProfilePictureUrl;
+    _fullName = widget.initialProfile.fullName;
+    _npm = widget.initialProfile.npm;
+    _phoneNumber = widget.initialProfile.phoneNumber;
+    _address = widget.initialProfile.address;
+    _profilePictureUrl = widget.initialProfile.profilePictureUrl;
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) {
       return;
     }
 
-    final savedName = _fullName.trim();
-    final savedNpm = _npm.trim();
-    final savedPhone = _phoneNumber.trim();
-    final savedAddress = _address.trim();
-    final savedPhotoUrl = _profilePictureUrl.trim();
-
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Profil berhasil disimpan!'),
-          content: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('Nama Lengkap: $savedName'),
-                const SizedBox(height: 4),
-                Text('NPM: $savedNpm'),
-                const SizedBox(height: 4),
-                Text('Nomor Telepon: $savedPhone'),
-                const SizedBox(height: 4),
-                Text('Domisili / Kost: $savedAddress'),
-                const SizedBox(height: 4),
-                Text(
-                  'URL Foto Profil: ${savedPhotoUrl.isEmpty ? '-' : savedPhotoUrl}',
-                ),
-              ],
-            ),
+    final token = context.read<AuthState>().token;
+    if (token == null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Sesi tidak valid. Silakan masuk kembali.'),
           ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext);
-                if (Navigator.canPop(context)) {
-                  Navigator.pop(context, <String, String>{
-                    'full_name': savedName,
-                    'npm': savedNpm,
-                    'phone_number': savedPhone,
-                    'address': savedAddress,
-                    'profile_picture_url': savedPhotoUrl,
-                  });
-                } else {
-                  _formKey.currentState!.reset();
-                  setState(() {
-                    _fullName = widget.initialFullName;
-                    _npm = widget.initialNpm;
-                    _phoneNumber = widget.initialPhoneNumber;
-                    _address = widget.initialAddress;
-                    _profilePictureUrl = widget.initialProfilePictureUrl;
-                  });
-                }
-              },
-              child: const Text('OK'),
-            ),
-          ],
         );
-      },
-    );
+      return;
+    }
+
+    setState(() {
+      _isSubmitting = true;
+    });
+
+    try {
+      final updated = await context.read<AuthApiClient>().updateMyProfile(
+        token: token,
+        fullName: _fullName,
+        npm: _npm,
+        phoneNumber: _phoneNumber,
+        address: _address,
+        profilePictureUrl: _profilePictureUrl,
+        includeNpm: !widget.initialProfile.isSsoUi,
+      );
+      if (!mounted) return;
+      context.read<AuthState>().updateCachedProfile(updated);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Profil berhasil diperbarui.')),
+        );
+      if (Navigator.canPop(context)) {
+        Navigator.pop(context, updated);
+      }
+    } on AuthApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    final isSsoUi = widget.initialProfile.isSsoUi;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Edit Profil Pengguna')),
+      appBar: AppBar(title: const Text('Ubah profil & kontak')),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
+            constraints: const BoxConstraints(maxWidth: 560),
             child: Card(
               child: Padding(
                 padding: const EdgeInsets.all(20),
@@ -127,7 +112,16 @@ class _AuthProfileFormPageState extends State<AuthProfileFormPage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        'Perbarui Informasi Profil',
+                        'PENGATURAN AKUN',
+                        style: textTheme.labelSmall?.copyWith(
+                          letterSpacing: 1.2,
+                          fontWeight: FontWeight.bold,
+                          color: scheme.primary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Ubah profil & kontak',
                         style: textTheme.titleLarge?.copyWith(
                           fontWeight: FontWeight.bold,
                           color: scheme.onSurface,
@@ -135,14 +129,30 @@ class _AuthProfileFormPageState extends State<AuthProfileFormPage> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Lengkapi data kontak dan domisili agar proses peminjaman barang lebih mudah.',
+                        'Perbarui identitas, kontak, dan alamat domisili agar proses peminjaman barang berjalan lancar.',
                         style: textTheme.bodyMedium?.copyWith(
                           color: scheme.onSurfaceVariant,
                         ),
                       ),
                       const SizedBox(height: 20),
 
-                      // === Nama Lengkap ===
+                      // === Bagian 1: Identitas Diri ===
+                      Text(
+                        'Identitas Diri',
+                        style: textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Nama dan foto yang akan tampil pada ulasan dan barang yang kamu pinjamkan.',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+
                       TextFormField(
                         initialValue: _fullName,
                         textInputAction: TextInputAction.next,
@@ -161,23 +171,25 @@ class _AuthProfileFormPageState extends State<AuthProfileFormPage> {
                       ),
                       const SizedBox(height: 16),
 
-                      // === NPM ===
                       TextFormField(
                         initialValue: _npm,
+                        readOnly: isSsoUi,
                         keyboardType: TextInputType.number,
                         textInputAction: TextInputAction.next,
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Nomor Pokok Mahasiswa (NPM)',
                           hintText: 'Contoh: 2500000000',
-                          prefixIcon: Icon(Icons.badge_outlined),
+                          helperText: isSsoUi
+                              ? 'NPM diverifikasi via SSO UI dan tidak dapat diubah.'
+                              : 'Opsional untuk akun lokal, hanya angka.',
+                          prefixIcon: const Icon(Icons.badge_outlined),
                         ),
                         onChanged: (value) => _npm = value,
                         validator: (value) {
+                          if (isSsoUi) return null;
                           final trimmed = value?.trim() ?? '';
-                          if (trimmed.isEmpty) {
-                            return 'NPM tidak boleh kosong!';
-                          }
-                          if (!RegExp(r'^\d+$').hasMatch(trimmed)) {
+                          if (trimmed.isNotEmpty &&
+                              !RegExp(r'^\d+$').hasMatch(trimmed)) {
                             return 'NPM hanya boleh memuat angka.';
                           }
                           return null;
@@ -185,57 +197,10 @@ class _AuthProfileFormPageState extends State<AuthProfileFormPage> {
                       ),
                       const SizedBox(height: 16),
 
-                      // === Nomor Telepon ===
-                      TextFormField(
-                        initialValue: _phoneNumber,
-                        keyboardType: TextInputType.phone,
-                        textInputAction: TextInputAction.next,
-                        decoration: const InputDecoration(
-                          labelText: 'Nomor Telepon',
-                          hintText: 'Contoh: 081200000000',
-                          prefixIcon: Icon(Icons.phone_outlined),
-                        ),
-                        onChanged: (value) => _phoneNumber = value,
-                        validator: (value) {
-                          final trimmed = value?.trim() ?? '';
-                          if (trimmed.isEmpty) {
-                            return 'Nomor telepon tidak boleh kosong!';
-                          }
-                          if (!RegExp(r'^[0-9+\-\s()]+$').hasMatch(trimmed)) {
-                            return 'Nomor telepon hanya boleh memuat angka dan karakter pemisah (+, -, spasi, tanda kurung).';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 16),
-
-                      // === Domisili / Alamat Kost ===
-                      TextFormField(
-                        initialValue: _address,
-                        maxLines: 3,
-                        textInputAction: TextInputAction.next,
-                        decoration: const InputDecoration(
-                          labelText: 'Domisili / Alamat Kost',
-                          hintText: 'Contoh: Beji, Depok, Jawa Barat',
-                          prefixIcon: Icon(Icons.home_outlined),
-                          alignLabelWithHint: true,
-                        ),
-                        onChanged: (value) => _address = value,
-                        validator: (value) {
-                          if (value == null || value.trim().isEmpty) {
-                            return 'Domisili atau alamat kost tidak boleh kosong!';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 16),
-
-                      // === URL Foto Profil ===
                       TextFormField(
                         initialValue: _profilePictureUrl,
                         keyboardType: TextInputType.url,
-                        textInputAction: TextInputAction.done,
-                        onFieldSubmitted: (_) => _submit(),
+                        textInputAction: TextInputAction.next,
                         decoration: const InputDecoration(
                           labelText: 'URL Foto Profil (Opsional)',
                           hintText: 'https://example.com/foto-profil.jpg',
@@ -252,12 +217,119 @@ class _AuthProfileFormPageState extends State<AuthProfileFormPage> {
                           return null;
                         },
                       ),
+                      const Divider(height: 32),
+
+                      // === Bagian 2: Kontak & Titik Temu COD ===
+                      Text(
+                        'Kontak & Titik Temu COD',
+                        style: textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Informasi untuk mempermudah komunikasi dan kesepakatan serah terima barang.',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+
+                      TextFormField(
+                        initialValue: _phoneNumber,
+                        keyboardType: TextInputType.phone,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(
+                          labelText: 'Nomor Telepon',
+                          hintText: 'Contoh: 081200000000',
+                          prefixIcon: Icon(Icons.phone_outlined),
+                        ),
+                        onChanged: (value) => _phoneNumber = value,
+                        validator: (value) {
+                          final trimmed = value?.trim() ?? '';
+                          if (trimmed.isNotEmpty &&
+                              !RegExp(r'^[0-9+\-\s()]+$').hasMatch(trimmed)) {
+                            return 'Nomor telepon hanya boleh memuat angka dan karakter pemisah (+, -, spasi, tanda kurung).';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 16),
+
+                      TextFormField(
+                        initialValue: _address,
+                        maxLines: 3,
+                        textInputAction: TextInputAction.done,
+                        onFieldSubmitted: (_) {
+                          if (!_isSubmitting) _submit();
+                        },
+                        decoration: const InputDecoration(
+                          labelText: 'Domisili / Alamat Kost',
+                          hintText: 'Contoh: Beji, Depok, Jawa Barat',
+                          prefixIcon: Icon(Icons.home_outlined),
+                          alignLabelWithHint: true,
+                        ),
+                        onChanged: (value) => _address = value,
+                      ),
+                      const SizedBox(height: 16),
+
+                      // === Catatan Privasi (selaras web) ===
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: scheme.secondary.withValues(alpha: 0.35),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: scheme.outline),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.shield_outlined,
+                              size: 18,
+                              color: scheme.primary,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Privasi & Keamanan: Nomor telepon dan alamat lengkapmu bersifat privat dan tidak ditampilkan secara bebas di profil publik.',
+                                style: textTheme.bodySmall?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                       const SizedBox(height: 24),
 
-                      // === Tombol Simpan ===
+                      // === Tombol Aksi ===
                       FilledButton(
-                        onPressed: _submit,
-                        child: const Text('Simpan'),
+                        onPressed: _isSubmitting ? null : _submit,
+                        child: _isSubmitting
+                            ? SizedBox(
+                                height: 20,
+                                width: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: scheme.onPrimary,
+                                ),
+                              )
+                            : const Text('Simpan perubahan'),
+                      ),
+                      const SizedBox(height: 10),
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                        ),
+                        onPressed: _isSubmitting
+                            ? null
+                            : () => Navigator.pop(context),
+                        child: const Text('Batal'),
                       ),
                     ],
                   ),

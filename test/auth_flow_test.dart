@@ -223,5 +223,98 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(LoginScreen), findsOneWidget);
     });
+
+    test(
+      'loadMyProfile memanfaatkan cache dan logout membersihkannya',
+      () async {
+        var fetchCount = 0;
+        final mockClient = MockClient((request) async {
+          if (request.url.path == '/api/v1/auth/profiles/me/') {
+            fetchCount += 1;
+            return http.Response(
+              jsonEncode({
+                'id': 1,
+                'username': 'pengguna',
+                'email': 'pengguna@example.com',
+                'full_name': 'Pengguna Uji',
+                'npm': '2500000000',
+                'phone_number': '081200000000',
+                'address': 'Depok',
+                'profile_picture_url': null,
+                'auth_provider': 'local',
+                'auth_provider_display': 'Lokal',
+                'is_verified': false,
+                'reputation': {
+                  'trust_score': 50,
+                  'trust_level': 'Baru bergabung',
+                  'trust_description': '',
+                  'average_rating': null,
+                  'reviews_count': 0,
+                  'completed_loans_count': 0,
+                  'borrowed_loans_count': 0,
+                  'owned_items_count': 0,
+                },
+              }),
+              200,
+            );
+          }
+          if (request.url.path == '/api/v1/auth/logout/') {
+            return http.Response('', 204);
+          }
+          return http.Response('Not Found', 404);
+        });
+
+        final apiClient = AuthApiClient(
+          client: mockClient,
+          baseUrl: 'http://localhost:8000',
+        );
+        final authState = AuthState(
+          apiClient,
+          initialToken: 'tok-cache',
+          initialUsername: 'pengguna',
+        );
+
+        final first = await authState.loadMyProfile();
+        final second = await authState.loadMyProfile();
+        expect(first?.fullName, 'Pengguna Uji');
+        expect(second?.fullName, 'Pengguna Uji');
+        expect(fetchCount, 1);
+
+        await authState.loadMyProfile(forceRefresh: true);
+        expect(fetchCount, 2);
+
+        await authState.logout();
+        expect(authState.cachedProfile, isNull);
+      },
+    );
+
+    test('submitHelpRequest meneruskan error 429 rate limit', () async {
+      final mockClient = MockClient((request) async {
+        expect(request.url.path, '/api/v1/auth/help-requests/');
+        return http.Response(
+          jsonEncode({'detail': 'Terlalu banyak permintaan. Coba lagi.'}),
+          429,
+        );
+      });
+
+      final apiClient = AuthApiClient(
+        client: mockClient,
+        baseUrl: 'http://localhost:8000',
+      );
+
+      await expectLater(
+        () => apiClient.submitHelpRequest(
+          emailOrUsername: 'pengguna',
+          contactEmail: 'pengguna@example.com',
+          issueType: 'forgot_password',
+          message: 'Kendala login',
+        ),
+        throwsA(
+          isA<AuthApiException>()
+              .having((e) => e.statusCode, 'statusCode', 429)
+              .having((e) => e.message, 'message', contains('Terlalu banyak')),
+        ),
+      );
+    });
   });
 }

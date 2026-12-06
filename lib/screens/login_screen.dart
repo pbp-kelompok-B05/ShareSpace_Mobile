@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../services/auth_api_client.dart';
 import '../services/auth_state.dart';
+import 'auth_help_form.dart';
 import 'register_screen.dart';
 
 /// Halaman masuk akun ShareSpace menggunakan DRF TokenAuthentication.
@@ -66,6 +67,13 @@ class _LoginScreenState extends State<LoginScreen> {
         Navigator.canPop(context)) {
       Navigator.pop(context, true);
     }
+  }
+
+  void _openHelp() {
+    Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(builder: (_) => const AuthHelpFormPage()),
+    );
   }
 
   @override
@@ -168,6 +176,10 @@ class _LoginScreenState extends State<LoginScreen> {
                     TextButton(
                       onPressed: _isSubmitting ? null : _openRegister,
                       child: const Text('Belum punya akun? Daftar'),
+                    ),
+                    TextButton(
+                      onPressed: _isSubmitting ? null : _openHelp,
+                      child: const Text('Butuh bantuan login?'),
                     ),
                   ],
                 ),
