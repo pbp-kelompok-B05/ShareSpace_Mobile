@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../services/auth_api_client.dart';
 
 /// Halaman formulir permohonan bantuan login / kendala akun (Modul 1).
 class AuthHelpFormPage extends StatefulWidget {
@@ -14,253 +17,271 @@ class _AuthHelpFormPageState extends State<AuthHelpFormPage> {
   String _contactEmail = '';
   String _issueType = 'forgot_password';
   String _message = '';
+  bool _isSubmitting = false;
 
-  final Map<String, String> _issueTypes = const {
+  static const Map<String, String> _issueTypes = {
     'forgot_password': 'Lupa Password Akun Lokal',
     'account_locked': 'Akun Terkunci / Dinonaktifkan',
     'other': 'Kendala Login Lainnya',
   };
 
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) {
+      return;
+    }
+
+    setState(() {
+      _isSubmitting = true;
+    });
+
+    try {
+      final detailMessage = await context
+          .read<AuthApiClient>()
+          .submitHelpRequest(
+            emailOrUsername: _emailOrUsername,
+            contactEmail: _contactEmail,
+            issueType: _issueType,
+            message: _message,
+          );
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+      });
+
+      final savedAccount = _emailOrUsername.trim();
+      final savedContact = _contactEmail.trim();
+      final savedIssueLabel = _issueTypes[_issueType] ?? _issueType;
+
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) {
+          return AlertDialog(
+            title: const Text('Permohonan Bantuan Diterima'),
+            content: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(detailMessage),
+                  const SizedBox(height: 12),
+                  Text('Akun: $savedAccount'),
+                  const SizedBox(height: 4),
+                  Text('Email Kontak: $savedContact'),
+                  const SizedBox(height: 4),
+                  Text('Jenis Kendala: $savedIssueLabel'),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('OK'),
+              ),
+            ],
+          );
+        },
+      );
+
+      if (!mounted) return;
+      _formKey.currentState!.reset();
+      setState(() {
+        _emailOrUsername = '';
+        _contactEmail = '';
+        _issueType = 'forgot_password';
+        _message = '';
+      });
+    } on AuthApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Bantuan Login & Kendala Akun'),
-        backgroundColor: const Color(0xFF216C4C),
-        foregroundColor: Colors.white,
-      ),
-      backgroundColor: const Color(0xFFF6F7F1),
-      body: Form(
-        key: _formKey,
+      appBar: AppBar(title: const Text('Bantuan Kendala Login')),
+      body: Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(12.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // === Penanda Simulasi Lokal Checkpoint 1 ===
-              Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: Container(
-                  padding: const EdgeInsets.all(12.0),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFD9EEA9),
-                    borderRadius: BorderRadius.circular(8.0),
-                    border: Border.all(color: const Color(0xFF216C4C)),
-                  ),
-                  child: const Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+          padding: const EdgeInsets.all(20),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Icon(
-                        Icons.info_outline,
-                        size: 18.0,
-                        color: Color(0xFF184C38),
-                      ),
-                      SizedBox(width: 8.0),
-                      Expanded(
-                        child: Text(
-                          'Simulasi lokal (Checkpoint 1): pengiriman bantuan login belum tersambung ke backend DRF.',
-                          style: TextStyle(
-                            fontSize: 12.0,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF1C3029),
-                          ),
+                      Text(
+                        'Bantuan Kendala Login',
+                        style: textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: scheme.onSurface,
                         ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Kirimkan rincian akun dan kendala login Anda ke tim admin ShareSpace.',
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: scheme.secondary.withValues(alpha: 0.35),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: scheme.outline),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.info_outline,
+                              size: 18,
+                              color: scheme.primary,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Catatan untuk Pengguna SSO UI & Google: akun yang terdaftar lewat Google atau SSO UI tidak memerlukan password lokal.',
+                                style: textTheme.bodySmall?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+
+                      // === Username atau Email Akun ===
+                      TextFormField(
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(
+                          labelText: 'Username atau Email Akun',
+                          hintText:
+                              'Contoh: nama.pengguna atau pengguna@example.com',
+                          prefixIcon: Icon(Icons.person_search_outlined),
+                        ),
+                        onChanged: (value) => _emailOrUsername = value,
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return 'Username atau email akun tidak boleh kosong!';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 16),
+
+                      // === Email Kontak Aktif ===
+                      TextFormField(
+                        keyboardType: TextInputType.emailAddress,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(
+                          labelText: 'Email Kontak Aktif',
+                          hintText: 'pengguna@example.com',
+                          prefixIcon: Icon(Icons.email_outlined),
+                        ),
+                        onChanged: (value) => _contactEmail = value,
+                        validator: (value) {
+                          final trimmed = value?.trim() ?? '';
+                          if (trimmed.isEmpty) {
+                            return 'Email kontak aktif tidak boleh kosong!';
+                          }
+                          if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                              .hasMatch(trimmed)) {
+                            return 'Masukkan format email kontak yang valid!';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 16),
+
+                      // === Jenis Kendala ===
+                      DropdownButtonFormField<String>(
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Jenis Kendala',
+                          prefixIcon: Icon(Icons.category_outlined),
+                        ),
+                        initialValue: _issueType,
+                        items: _issueTypes.entries
+                            .map(
+                              (entry) => DropdownMenuItem<String>(
+                                value: entry.key,
+                                child: Text(
+                                  entry.value,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: _isSubmitting
+                            ? null
+                            : (newValue) {
+                                if (newValue != null) {
+                                  setState(() {
+                                    _issueType = newValue;
+                                  });
+                                }
+                              },
+                      ),
+                      const SizedBox(height: 16),
+
+                      // === Detail Kendala ===
+                      TextFormField(
+                        maxLines: 4,
+                        textInputAction: TextInputAction.done,
+                        decoration: const InputDecoration(
+                          labelText: 'Detail Kendala',
+                          hintText: 'Ceritakan kendala yang Anda alami saat mencoba masuk...',
+                          prefixIcon: Icon(Icons.description_outlined),
+                          alignLabelWithHint: true,
+                        ),
+                        onChanged: (value) => _message = value,
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return 'Detail kendala tidak boleh kosong!';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 24),
+
+                      // === Tombol Kirim Permohonan ===
+                      FilledButton(
+                        onPressed: _isSubmitting ? null : _submit,
+                        child: _isSubmitting
+                            ? SizedBox(
+                                height: 20,
+                                width: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: scheme.onPrimary,
+                                ),
+                              )
+                            : const Text('Kirim Permohonan Bantuan'),
                       ),
                     ],
                   ),
                 ),
               ),
-
-              // === Username atau Email Akun ===
-              Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: TextFormField(
-                  decoration: InputDecoration(
-                    hintText: 'Contoh: azka.nur atau azka.nur@ui.ac.id',
-                    labelText: 'Username atau Email Akun',
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8.0),
-                    ),
-                  ),
-                  onChanged: (String? value) {
-                    setState(() {
-                      _emailOrUsername = value ?? '';
-                    });
-                  },
-                  validator: (String? value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'Username atau email akun tidak boleh kosong!';
-                    }
-                    return null;
-                  },
-                ),
-              ),
-
-              // === Email Kontak Aktif ===
-              Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: TextFormField(
-                  keyboardType: TextInputType.emailAddress,
-                  decoration: InputDecoration(
-                    hintText: 'nama@email.com',
-                    labelText: 'Email Kontak Aktif',
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8.0),
-                    ),
-                  ),
-                  onChanged: (String? value) {
-                    setState(() {
-                      _contactEmail = value ?? '';
-                    });
-                  },
-                  validator: (String? value) {
-                    final String trimmed = value?.trim() ?? '';
-                    if (trimmed.isEmpty) {
-                      return 'Email kontak aktif tidak boleh kosong!';
-                    }
-                    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-                        .hasMatch(trimmed)) {
-                      return 'Masukkan format email kontak yang valid!';
-                    }
-                    return null;
-                  },
-                ),
-              ),
-
-              // === Jenis Kendala ===
-              Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: DropdownButtonFormField<String>(
-                  decoration: InputDecoration(
-                    labelText: 'Jenis Kendala',
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8.0),
-                    ),
-                  ),
-                  initialValue: _issueType,
-                  items: _issueTypes.entries
-                      .map(
-                        (entry) => DropdownMenuItem<String>(
-                          value: entry.key,
-                          child: Text(entry.value),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (String? newValue) {
-                    if (newValue != null) {
-                      setState(() {
-                        _issueType = newValue;
-                      });
-                    }
-                  },
-                ),
-              ),
-
-              // === Detail Kendala ===
-              Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: TextFormField(
-                  maxLines: 4,
-                  decoration: InputDecoration(
-                    hintText:
-                        'Ceritakan kendala yang Anda alami saat mencoba masuk...',
-                    labelText: 'Detail Kendala',
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8.0),
-                    ),
-                  ),
-                  onChanged: (String? value) {
-                    setState(() {
-                      _message = value ?? '';
-                    });
-                  },
-                  validator: (String? value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'Detail kendala tidak boleh kosong!';
-                    }
-                    return null;
-                  },
-                ),
-              ),
-
-              // === Tombol Kirim Permohonan ===
-              Align(
-                alignment: Alignment.bottomCenter,
-                child: Padding(
-                  padding: const EdgeInsets.all(8.0),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      style: ButtonStyle(
-                        backgroundColor: WidgetStateProperty.all(
-                          const Color(0xFF216C4C),
-                        ),
-                      ),
-                      onPressed: () {
-                        if (_formKey.currentState!.validate()) {
-                          final String savedAccount = _emailOrUsername.trim();
-                          final String savedContact = _contactEmail.trim();
-                          final String savedIssueLabel =
-                              _issueTypes[_issueType] ?? _issueType;
-                          final String savedMessage = _message.trim();
-
-                          showDialog(
-                            context: context,
-                            builder: (BuildContext dialogContext) {
-                              return AlertDialog(
-                                title: const Text(
-                                  'Permohonan Bantuan Diterima',
-                                ),
-                                content: SingleChildScrollView(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      const Text(
-                                        'Simulasi lokal: permohonan bantuan belum dikirim ke backend. Setelah terintegrasi, jika akun terdaftar admin akan menghubungi email kontakmu.',
-                                      ),
-                                      const SizedBox(height: 12.0),
-                                      Text('Akun: $savedAccount'),
-                                      Text('Email Kontak: $savedContact'),
-                                      Text('Jenis Kendala: $savedIssueLabel'),
-                                      Text('Detail: $savedMessage'),
-                                    ],
-                                  ),
-                                ),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () {
-                                      Navigator.pop(dialogContext);
-                                      _formKey.currentState!.reset();
-                                      setState(() {
-                                        _emailOrUsername = '';
-                                        _contactEmail = '';
-                                        _issueType = 'forgot_password';
-                                        _message = '';
-                                      });
-                                    },
-                                    child: const Text('OK'),
-                                  ),
-                                ],
-                              );
-                            },
-                          );
-                        }
-                      },
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 12.0),
-                        child: Text(
-                          'Kirim Permohonan',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

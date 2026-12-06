@@ -1,17 +1,36 @@
+import 'package:flutter/foundation.dart';
+
 /// Konfigurasi API terpusat. Jangan menulis base URL di tempat lain.
 class ApiConfig {
   const ApiConfig._();
 
-  /// Base URL backend Django. Default: emulator Android -> mesin host.
+  static const String _envBaseUrl = String.fromEnvironment('API_BASE_URL');
+
+  /// Base URL backend Django.
+  /// - Android Emulator: `http://10.0.2.2:8000`
+  /// - Web (Chrome) / Desktop / iOS Simulator: `http://localhost:8000`
   /// Ganti saat build, mis. URL PWS:
   /// `flutter run --dart-define=API_BASE_URL=https://<host-pws>/<path>`
-  static const String baseUrl = String.fromEnvironment(
-    'API_BASE_URL',
-    defaultValue: 'http://10.0.2.2:8000',
-  );
+  static String get baseUrl {
+    if (_envBaseUrl.isNotEmpty) {
+      return _envBaseUrl;
+    }
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      return 'http://10.0.2.2:8000';
+    }
+    return 'http://localhost:8000';
+  }
 
   /// Batas waktu tiap request ke web service.
   static const Duration timeout = Duration(seconds: 15);
+
+  /// Endpoint Modul 1 (app `authentication` di Django).
+  static const String authTokenPath = '/api/v1/auth/token/';
+  static const String authRegisterPath = '/api/v1/auth/register/';
+  static const String authLogoutPath = '/api/v1/auth/logout/';
+  static const String authProfilesPath = '/api/v1/auth/profiles/';
+  static const String authProfileMePath = '/api/v1/auth/profiles/me/';
+  static const String authHelpRequestsPath = '/api/v1/auth/help-requests/';
 
   /// Endpoint Modul 2 (app `items` di Django).
   static const String itemsPath = '/api/v1/items/';
