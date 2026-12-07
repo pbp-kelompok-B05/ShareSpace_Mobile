@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:sharespace_mobile/features/loans/data/loan_request.dart';
 import '../data/loan_service.dart';
+import 'loan_detail_page.dart';
 
 String getLoanRoleTitle(LoanRole role) {
   if (role == LoanRole.borrower) return 'Sebagai peminjam.';
@@ -190,6 +191,16 @@ class _LoanListPage extends State<LoanListPage> {
       title: Text(loan.itemName),
       subtitle: Text('$contact\n${loan.statusLabel}'),
       isThreeLine: true,
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () {
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (context) {
+              return LoanDetailPage(loanId: loan.id, service: _service);
+            }
+          )
+        );
+      },
     );
   }
 
