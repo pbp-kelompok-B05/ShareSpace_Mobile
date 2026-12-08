@@ -79,7 +79,7 @@ class _LoanDetailPageState() extends State<LoanDetailPage> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, false), 
-              child: const Text('Kemabli'),
+              child: const Text('Kembali'),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(dialogContext, true), 

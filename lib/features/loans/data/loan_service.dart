@@ -209,7 +209,7 @@ class LoanService {
     required DateTime dueDate,
     required String notes,
   }) async {
-    final uri = _loansUri.resolve('${Uri.encodeComponent(loanId)}');
+    final uri = _loansUri.resolve('${Uri.encodeComponent(loanId)}/');
     final body = {
       'start_date': _formatApiDate(startDate),
       'due_date': _formatApiDate(dueDate),
