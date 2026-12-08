@@ -143,15 +143,23 @@ Respons dipaginasi (`CODPlacesPagination`), bukan array polos.
 
 #### Modul 5 — Review, Reputasi & Laporan (`/api/review/`)
 
-Semua endpoint di bawah bersifat baca saja dan membutuhkan sesi login Django. Endpoint sudah ada di `main` repositori Django; halaman Review di Flutter belum memanggil API ini.
+Semua endpoint membutuhkan login dengan header `Authorization: Token <key>` (dari `/api/v1/auth/token/`); request tanpa login dijawab `401`. Pengguna lain hanya bisa melihat data publik, sedangkan ulasan dan laporan milik orang lain dijawab `404`.
 
 | Method | Endpoint | Deskripsi |
 | --- | --- | --- |
-| `GET` | `/api/review/users/<username>/reviews/` | Daftar ulasan yang diterima pengguna, tanpa ulasan yang disembunyikan admin. Paginasi `?page=` (5 ulasan per halaman). |
-| `GET` | `/api/review/users/<username>/reputation/` | Ringkasan reputasi pengguna: rata-rata dan distribusi rating, jumlah ulasan, jumlah transaksi selesai, serta Trust Score dan levelnya. |
-| `GET` | `/api/review/reports/` | Daftar laporan yang dibuat oleh akun yang sedang login. Paginasi `?page=` (10 laporan per halaman), dengan filter `?status=`: `pending`, `reviewing`, `resolved`, atau `rejected`. |
+| `GET` | `/api/review/users/<username>/reputation/` | Rata-rata dan distribusi rating, jumlah ulasan, transaksi selesai, Trust Score, dan levelnya. |
+| `GET` | `/api/review/users/<username>/reviews/` | Ulasan publik yang diterima pengguna (tanpa yang disembunyikan admin), 5 per halaman (`?page=`). |
+| `GET` | `/api/review/reviews/mine/` | Ulasan yang kutulis (`?tab=written`, default) atau kuterima (`?tab=received`), 10 per halaman. |
+| `GET` | `/api/review/reviews/pending/` | Transaksi selesai yang belum kuulas. |
+| `POST` | `/api/review/loans/<uuid:loan_id>/review/` | Menulis ulasan (`rating` 1–5, `comment` opsional) untuk transaksi selesai; pihak yang dinilai ditentukan server. |
+| `GET`, `PATCH`, `DELETE` | `/api/review/reviews/<uuid:pk>/` | Melihat, mengubah, atau menghapus ulasan milik sendiri; ulasan yang disembunyikan admin dijawab `403`. |
+| `GET`, `POST` | `/api/review/reports/` | Daftar laporanku (`?status=`, 10 per halaman) dan mengirim laporan baru (`target_type`: `item`/`user`/`loan`, `target_id`, `reason`, `description` min. 20 karakter). |
+| `GET`, `PATCH`, `DELETE` | `/api/review/reports/<uuid:pk>/` | Detail laporan; ubah alasan/deskripsi atau batalkan hanya selama status Menunggu (selain itu `403`). |
+| `GET` | `/api/review/reports/choices/` | Pilihan alasan dan status laporan beserta labelnya. |
 
-Kedua endpoint berdasarkan `username` mengembalikan `404` jika pengguna tidak ditemukan atau tidak aktif.
+Validasi memakai aturan model yang sama dengan versi web: ulasan hanya untuk transaksi berstatus selesai, satu ulasan per pengguna per transaksi, satu laporan aktif per target, dan pengguna tidak bisa melaporkan dirinya atau barangnya sendiri. Galat validasi dijawab `400`.
+
+**Di aplikasi:** menu *Review & Laporan* berisi tiga tab. **Reputasi** menampilkan Trust Score, distribusi rating, ulasan yang diterima, dan pencarian reputasi pengguna lain. **Ulasan** berisi transaksi yang menunggu ulasan, formulir rating bintang, serta ubah dan hapus ulasan. **Laporan** berisi filter status, formulir laporan, detail, ubah, dan pembatalan laporan.
 
 #### Modul 1: Autentikasi & Manajemen Akun (`/api/v1/auth/`)
 
@@ -235,3 +243,12 @@ flutter run --dart-define=API_BASE_URL=https://maximus-quinn-sharespace.pws.cs.u
 - **APK:** menyusul setelah rilis.
 
 ## Penggunaan AI
+
+### Maximus Quinn Hertada — Modul 5 (Review, Reputasi & Laporan)
+
+- **Alat:** asisten AI Hermes Agent dengan model Claude (Anthropic), dipakai di terminal dan editor.
+- **Cara pakai:** AI diminta membaca spesifikasi Proyek Akhir dan BRP lebih dulu, lalu mengerjakan per tahap kecil. Setiap tahap berhenti sebelum commit supaya saya meninjau perubahan. Branch, pesan commit, push, PR, dan merge saya lakukan sendiri.
+- **Yang dibantu AI:** API DRF Modul 5 (serializer, view, URL, dan tes di repositori Django), model dan `ReviewService` Flutter, tiga tab halaman Review beserta formulirnya, widget test, dokumentasi endpoint di README, serta draf komentar review PR anggota lain.
+- **Keputusan saya:** cakupan modul mengikuti PTS; aturan bisnis (ulasan hanya untuk transaksi selesai, laporan hanya bisa diubah selama Menunggu) memakai aturan model yang sama dengan versi web; login memakai token dari Modul 1 agar seragam dengan modul lain.
+- **Verifikasi:** tes Django app `review` dan suite penuh, `flutter test` dan `flutter analyze`, serta uji `ReviewService` langsung ke server Django lokal (tulis ulasan, ubah, laporan 400/201, hapus, dan token salah → 401).
+- **Keterbatasan dan koreksi:** widget test menemukan bug `setState` pada tombol refresh dan filter, lalu sudah diperbaiki. AI sempat salah menyimpulkan tes `authentication` macet, padahal hanya lambat karena hashing password. AI juga sempat memformat ulang file modul lain dengan `dart format`; perubahan itu dibatalkan sebelum commit. Tampilan di perangkat tetap saya cek manual.

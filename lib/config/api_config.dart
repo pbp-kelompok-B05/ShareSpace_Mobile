@@ -49,4 +49,7 @@ class ApiConfig {
 
   static String codScheduleDetailPath(String scheduleId) =>
       '$codSchedulesPath$scheduleId/';
+
+  /// Prefiks endpoint Modul 5 (app `review` di Django).
+  static const String reviewPath = '/api/review/';
 }
