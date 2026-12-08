@@ -16,7 +16,7 @@ class LoanDetailPage extends StatefulWidget {
 
 class _LoanDetailPageState() extends State<LoanDetailPage> {
   late Future<LoanRequest> _loan;
-  bool _cancelling = false;
+  bool _actionInProgress = false;
   
   @override
   void initState() {
@@ -69,51 +69,70 @@ class _LoanDetailPageState() extends State<LoanDetailPage> {
     }
   }
 
-  // Konfirmasi sebelum mengirim pembatalan ke Django
-  Future _cancelLoan(LoanRequest loan) async {
-    if (_cancelling) return;
-    setState(() => _cancelling = true);
+  Future _confirmAction(LoanRequest loan, LoanAction action) async {
+    final answer = await showDialog(
+      context: context, 
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: Text('${action.buttonText}?'),
+          content: Text('${loan.itemName}\n\n${action.confirmationText}'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false), 
+              child: const Text('Kemabli'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true), 
+              child: Text(action.buttonText),
+            ),
+          ],
+        );
+      }
+    );
+
+    return answer == true;
+  }
+
+  Future _runAction(LoanRequest loan, LoanAction action) async {
+    if (_actionInProgress) return;
+
+    setState(() {
+      _actionInProgress = true;
+    });
 
     try {
-      final confirmed = await showDialog(
-        context: context,
-        builder: (dialogContext) {
-          return AlertDialog(
-            title: const Text('Batalkan pengajuan?'),
-            content: Text('Batalkan pengajuan untuk ${loan.itemName}?'),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: const Text('Kembali'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(dialogContext, true),
-                child: const Text('Ya, batalkan'),
-              ),
-            ],
-          );
-        },
-      );
-
-      if (!mounted || confirmed != true) return;
-
-      await widget.service.cancelLoan(loan.id);
-
+      final confirmed = await _confirmAction(loan, action); // Tunggu keputusan pengguna.
+      if (!mounted || !confirmed) return;
+      await widget.service.performAction(loan.id, action); // Kirim tindakan yang dipilih ke Django.
       if (mounted) {
-        _refreshTransaction('Pengajuan berhasil dibatalkan.');
+        _refreshTransaction(action.successText);
       }
     } on LoanApiException catch (error) {
-      if (mounted) _refreshTransaction(error.message);
+      if (mounted) {
+        _refreshTransaction(error.message);
+      }
     } finally {
-      if (mounted) setState(() => _cancelling = false);
+      if (mounted) {
+        setState(() {
+          _actionInProgress = false;
+        });
+      }
     }
   }
 
+  Widget _buildActionButton(LoanRequest loan, LoanAction action) {
+    return OutlinedButton(
+      onPressed: _actionInProgress ? null : () {
+        _runAction(loan, action);
+      } ,
+      child: Text(action.buttonText),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      canPop: !_cancelling,
+      canPop: !_actionInProgress,
       child: Scaffold(
         appBar: AppBar(title: const Text('Detail Peminjaman')),
         body: FutureBuilder(
@@ -175,14 +194,12 @@ class _LoanDetailPageState() extends State<LoanDetailPage> {
         if (contactUrl != null) _buildInfo('Kontak', _contactText(contactUrl)),
         if (loan.availableActions.contains('edit'))
           OutlinedButton(
-            onPressed: _cancelling ? null : () => _editLoan(loan),
+            onPressed: _actionInProgress ? null : () => _editLoan(loan),
             child: const Text('Edit pengajuan'),
           ),
-        if (loan.availableActions.contains('cancel'))
-          TextButton(
-            onPressed: _cancelling ? null : () => _cancelLoan(loan),
-            child: const Text('Batalkan pengajuan'),
-          ),
+        for (final action in LoanAction.values) // Tampilkan tindakan yang diizinkan Django untuk user ini
+          if (loan.availableActions.contains(action.apiName))
+            _buildActionButton(loan, action),
       ],
     );
   }

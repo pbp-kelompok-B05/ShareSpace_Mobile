@@ -10,6 +10,57 @@ enum LoanRole {
   lender,
 }
 
+enum LoanAction {
+  cancel(
+    'cancel',
+    'Batalkan pengajuan',
+    'Pengajuan ini akan dibatalkan.',
+    'Pengajuan berhasil dibatalkan.',
+  ),
+  approve(
+    'approve',
+    'Setujui pengajuan',
+    'Pengajuan lain yang masih menunggu untuk barang ini akan ditolak.',
+    'Pengajuan berhasil disetujui.',
+  ),
+  reject(
+    'reject',
+    'Tolak pengajuan',
+    'Pengajuan peminjaman ini akan ditolak.',
+    'Pengajuan berhasil ditolak.',
+  ),
+  markBorrowed(
+    'mark_borrowed',
+    'Ajukan pengembalian',
+    'Pastikan barang sudah diterima oleh peminjam.',
+    'Penyerahan barang berhasil dicatat.',
+  ),
+  requestReturn(
+    'request_return',
+    'Ajukan pengembalian',
+    'Pemilik akan diminta mengonfirmasi setelah menerima barang kembali.',
+    'Pengembalian berhasil diajukan.',
+  ),
+  complete(
+    'complete',
+    'Konfirmasi pengembalian',
+    'Pastikan barang sudah kamu terima kembali sebelum menyelesaikan transaksi.',
+    'Transaksi peminjaman selesai.'
+  );
+
+  const LoanAction(
+    this.apiName,
+    this.buttonText,
+    this.confirmationText,
+    this.successText,
+  );
+
+  final String apiName;
+  final String buttonText;
+  final String confirmationText;
+  final String successText;
+}
+
 class LoanPage {
   const LoanPage({
     required this.count,
@@ -192,14 +243,18 @@ class LoanService {
     }
   }
 
-  Future cancelLoan(String loanId) async {
-    final uri = _loansUri.resolve('${Uri.encodeComponent(loanId)}/cancel/');
-
-    await _checkChange(
-      _client.post(
-        uri,
-        headers: _writeHeaders(uri)
-      ),
+  // Kirim satu tindakan perubahan status ke Django
+  Future performAction(String loanId, LoanAction action) async {
+    final actionPath = action.apiName.replaceAll('_', '-');
+    final uri = _loansUri.resolve(
+      '${Uri.encodeComponent(loanId)}/$actionPath/',
     );
+    await _checkChange(
+      _client.post(uri, headers: _writeHeaders(uri)),
+    );
+  }
+
+  Future cancelLoan(String loanId) async {
+    return performAction(loanId, LoanAction.cancel);
   }
 }
