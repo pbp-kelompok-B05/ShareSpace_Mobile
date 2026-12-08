@@ -143,26 +143,82 @@ Respons dipaginasi (`CODPlacesPagination`), bukan array polos.
 
 #### Modul 5 — Review, Reputasi & Laporan (`/api/review/`)
 
-Semua endpoint di bawah bersifat baca saja dan membutuhkan sesi login Django. Endpoint sudah ada di `main` repositori Django; halaman Review di Flutter belum memanggil API ini.
+Semua endpoint membutuhkan login dengan header `Authorization: Token <key>` (dari `/api/v1/auth/token/`); request tanpa login dijawab `401`. Pengguna lain hanya bisa melihat data publik, sedangkan ulasan dan laporan milik orang lain dijawab `404`.
 
 | Method | Endpoint | Deskripsi |
 | --- | --- | --- |
-| `GET` | `/api/review/users/<username>/reviews/` | Daftar ulasan yang diterima pengguna, tanpa ulasan yang disembunyikan admin. Paginasi `?page=` (5 ulasan per halaman). |
-| `GET` | `/api/review/users/<username>/reputation/` | Ringkasan reputasi pengguna: rata-rata dan distribusi rating, jumlah ulasan, jumlah transaksi selesai, serta Trust Score dan levelnya. |
-| `GET` | `/api/review/reports/` | Daftar laporan yang dibuat oleh akun yang sedang login. Paginasi `?page=` (10 laporan per halaman), dengan filter `?status=`: `pending`, `reviewing`, `resolved`, atau `rejected`. |
+| `GET` | `/api/review/users/<username>/reputation/` | Rata-rata dan distribusi rating, jumlah ulasan, transaksi selesai, Trust Score, dan levelnya. |
+| `GET` | `/api/review/users/<username>/reviews/` | Ulasan publik yang diterima pengguna (tanpa yang disembunyikan admin), 5 per halaman (`?page=`). |
+| `GET` | `/api/review/reviews/mine/` | Ulasan yang kutulis (`?tab=written`, default) atau kuterima (`?tab=received`), 10 per halaman. |
+| `GET` | `/api/review/reviews/pending/` | Transaksi selesai yang belum kuulas. |
+| `POST` | `/api/review/loans/<uuid:loan_id>/review/` | Menulis ulasan (`rating` 1–5, `comment` opsional) untuk transaksi selesai; pihak yang dinilai ditentukan server. |
+| `GET`, `PATCH`, `DELETE` | `/api/review/reviews/<uuid:pk>/` | Melihat, mengubah, atau menghapus ulasan milik sendiri; ulasan yang disembunyikan admin dijawab `403`. |
+| `GET`, `POST` | `/api/review/reports/` | Daftar laporanku (`?status=`, 10 per halaman) dan mengirim laporan baru (`target_type`: `item`/`user`/`loan`, `target_id`, `reason`, `description` min. 20 karakter). |
+| `GET`, `PATCH`, `DELETE` | `/api/review/reports/<uuid:pk>/` | Detail laporan; ubah alasan/deskripsi atau batalkan hanya selama status Menunggu (selain itu `403`). |
+| `GET` | `/api/review/reports/choices/` | Pilihan alasan dan status laporan beserta labelnya. |
 
-Kedua endpoint berdasarkan `username` mengembalikan `404` jika pengguna tidak ditemukan atau tidak aktif.
+Validasi memakai aturan model yang sama dengan versi web: ulasan hanya untuk transaksi berstatus selesai, satu ulasan per pengguna per transaksi, satu laporan aktif per target, dan pengguna tidak bisa melaporkan dirinya atau barangnya sendiri. Galat validasi dijawab `400`.
+
+**Di aplikasi:** menu *Review & Laporan* berisi tiga tab. **Reputasi** menampilkan Trust Score, distribusi rating, ulasan yang diterima, dan pencarian reputasi pengguna lain. **Ulasan** berisi transaksi yang menunggu ulasan, formulir rating bintang, serta ubah dan hapus ulasan. **Laporan** berisi filter status, formulir laporan, detail, ubah, dan pembatalan laporan.
 
 #### Modul 1: Autentikasi & Manajemen Akun (`/api/v1/auth/`)
 
 | Method | Endpoint | Akses | Deskripsi |
 | --- | --- | --- | --- |
-| `GET`, `HEAD` | `/api/v1/auth/profiles/` | Publik (read-only) | Daftar profil publik pengguna aktif (mendukung `?q=`, tanpa data kontak/alamat privat). |
+| `POST` | `/api/v1/auth/token/` | Publik | Masuk dengan `username` dan `password`, mengembalikan DRF auth token (`Token <key>`). |
+| `POST` | `/api/v1/auth/register/` | Publik (rate-limited) | Mendaftarkan akun lokal baru, membuat `UserProfile`, dan langsung mengembalikan token. |
+| `POST` | `/api/v1/auth/logout/` | Pengguna login (`IsAuthenticated`) | Menghapus token autentikasi aktif di server (`204 No Content`). |
+| `GET`, `HEAD` | `/api/v1/auth/profiles/?q=<kata>` | Pengguna login (`IsAuthenticated`) | Mencari profil pengguna aktif non-staff berdasarkan kata kunci (mengembalikan `[]` jika `?q=` kosong, tanpa data kontak/alamat privat). |
 | `GET`, `HEAD`, `PUT`, `PATCH` | `/api/v1/auth/profiles/me/` | Pengguna login (`IsAuthenticated`) | Mengambil dan memperbarui profil milik pengguna sendiri beserta ringkasan reputasi & Trust Score. |
-| `GET`, `HEAD` | `/api/v1/auth/profiles/<str:username>/` | Publik (read-only) | Detail profil publik pengguna berdasarkan `username` beserta ringkasan reputasi. |
-| `POST` | `/api/v1/auth/help-requests/` | Tamu belum login | Mengirim permohonan bantuan login / kendala akun dengan respons netral anti-enumeration. |
+| `GET`, `HEAD` | `/api/v1/auth/profiles/<str:username>/` | Pengguna login (`IsAuthenticated`) | Detail profil pengguna aktif non-staff berdasarkan `username` beserta ringkasan reputasi. |
+| `POST` | `/api/v1/auth/help-requests/` | Tamu belum login (rate-limited) | Mengirim permohonan bantuan login / kendala akun dengan respons netral anti-enumeration. |
 | `GET`, `POST` | `/api-auth/login/` | Publik | Route login sesi bawaan *Browsable API* DRF (bukan endpoint JSON untuk Flutter). |
 | `POST` | `/api-auth/logout/` | Pengguna login | Route logout sesi bawaan *Browsable API* DRF (bukan endpoint JSON untuk Flutter). |
+
+## Modul 2: Katalog & Manajemen Barang (Flutter)
+
+Penanggung jawab: Matthew Raeann Alexandra. Kode ada di `lib/features/items/`, test di `test/features/items/`. Data barang tetap berada di web; app hanya memanggil endpoint DRF Modul 2 di atas.
+
+### Fitur
+
+| Fitur | Endpoint yang dipanggil | Keterangan |
+| --- | --- | --- |
+| Katalog | `GET /api/v1/items/` | Daftar barang, tarik untuk menyegarkan. Pencarian (jeda 400 ms setelah ketikan terakhir), chip kategori, serta filter kondisi, hanya yang tersedia, dan urutan di bottom sheet. Filter diproses oleh server. |
+| Detail barang | `GET /api/v1/items/<id>/` | Data dari daftar langsung tampil, lalu dimuat ulang dari server. Tata letak dua kolom pada layar lebar. |
+| Tambah dan edit barang | `POST /api/v1/items/`, `PATCH /api/v1/items/<id>/` | Validasi di klien (nama 3-100, deskripsi 20-1000, URL foto http/https maksimal 500 karakter). Error 400 dari server ditampilkan di bawah field yang bersangkutan. |
+| Hapus barang | `DELETE /api/v1/items/<id>/` | Dialog konfirmasi di halaman detail maupun lewat gestur geser kartu pada tab Barang Saya (optimistic UI dengan rollback otomatis bila gagal). Penghapusan bersifat soft delete di backend. |
+| Barang Saya | `GET /api/v1/items/mine/` | Tab di halaman katalog, memakai filter yang sama. Menampilkan ajakan masuk (dengan tombol `Masuk` bila callback login disuntikkan) saat belum login. |
+
+Tampilan & performa: daftar katalog memakai 1, 2, atau 3 kolom sesuai lebar layar (ponsel dan tablet), kartu muncul bergantian dengan animasi singkat, dan kartu memberi umpan balik saat ditekan. Pengaturan "kurangi animasi" dari sistem dihormati. Pembaruan tambah/edit/hapus diterapkan langsung ke daftar (optimistic UI) sambil menyinkronkan di latar belakang, dan daftar terakhir disimpan di cache memori agar tetap tampil dengan banner pemberitahuan saat jaringan bermasalah.
+
+Aturan yang tercermin di UI (backend tetap yang memutuskan):
+
+- Status dipinjam hanya ditampilkan sebagai badge; pemilik tidak bisa mengubahnya.
+- Barang yang sedang dipinjam tidak bisa diedit atau dihapus: tombolnya disembunyikan dan alasannya ditampilkan.
+- Foto memakai `image_url` (opsional, tanpa unggah file). Jika kosong atau gagal dimuat, tampil ikon pengganti per kategori.
+- Setiap pemanggilan jaringan punya keadaan memuat, error dengan tombol coba lagi, dan data kosong. Respons 403, 404, 405, 429, dan gangguan jaringan diterjemahkan menjadi pesan berbahasa Indonesia.
+
+### Struktur kode
+
+```text
+lib/features/items/
+  data/            model Item, ItemDraft + validator, pilihan filter, ItemCache, ItemService (HTTP + JSON)
+  presentation/    halaman katalog, detail, form, filter bar, dan widget bersama
+```
+
+Lapisan `data/` tidak bergantung pada widget, sehingga diuji terpisah dengan HTTP client palsu (tanpa server Django).
+
+### Status dan keterbatasan
+
+- Menambah, mengubah, menghapus barang, dan tab Barang Saya membutuhkan sesi login Django (cookie sesi dan header `X-CSRFToken`). Cara login dari aplikasi belum tersambung, sehingga saat ini server membalas 403 dan app menampilkan "Silakan login terlebih dahulu". Header autentikasi disuntikkan lewat parameter `authHeaders` pada `ItemService`, jadi cara login bisa dipasang tanpa mengubah layer data.
+- Tombol Edit dan Hapus otomatis disembunyikan untuk non-pemilik apabila `currentUserId`/`isStaff` disuntikkan ke `ItemsPage` (saat sesi login belum tersambung, tombol tetap tampil dan server memutuskan lewat 403).
+- Cache bersifat sementara di memori (hilang saat aplikasi ditutup penuh); unggah foto tidak termasuk cakupan saat ini.
+
+### Menjalankan test Modul 2
+
+```sh
+flutter test test/features/items
+```
 
 ## Menjalankan Proyek Secara Lokal
 
@@ -187,3 +243,12 @@ flutter run --dart-define=API_BASE_URL=https://maximus-quinn-sharespace.pws.cs.u
 - **APK:** menyusul setelah rilis.
 
 ## Penggunaan AI
+
+### Maximus Quinn Hertada — Modul 5 (Review, Reputasi & Laporan)
+
+- **Alat:** asisten AI Hermes Agent dengan model Claude (Anthropic), dipakai di terminal dan editor.
+- **Cara pakai:** AI diminta membaca spesifikasi Proyek Akhir dan BRP lebih dulu, lalu mengerjakan per tahap kecil. Setiap tahap berhenti sebelum commit supaya saya meninjau perubahan. Branch, pesan commit, push, PR, dan merge saya lakukan sendiri.
+- **Yang dibantu AI:** API DRF Modul 5 (serializer, view, URL, dan tes di repositori Django), model dan `ReviewService` Flutter, tiga tab halaman Review beserta formulirnya, widget test, dokumentasi endpoint di README, serta draf komentar review PR anggota lain.
+- **Keputusan saya:** cakupan modul mengikuti PTS; aturan bisnis (ulasan hanya untuk transaksi selesai, laporan hanya bisa diubah selama Menunggu) memakai aturan model yang sama dengan versi web; login memakai token dari Modul 1 agar seragam dengan modul lain.
+- **Verifikasi:** tes Django app `review` dan suite penuh, `flutter test` dan `flutter analyze`, serta uji `ReviewService` langsung ke server Django lokal (tulis ulasan, ubah, laporan 400/201, hapus, dan token salah → 401).
+- **Keterbatasan dan koreksi:** widget test menemukan bug `setState` pada tombol refresh dan filter, lalu sudah diperbaiki. AI sempat salah menyimpulkan tes `authentication` macet, padahal hanya lambat karena hashing password. AI juga sempat memformat ulang file modul lain dengan `dart format`; perubahan itu dibatalkan sebelum commit. Tampilan di perangkat tetap saya cek manual.
