@@ -1,0 +1,249 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import '../../../config/api_config.dart';
+import '../models/cod_location.dart';
+import '../models/place.dart';
+
+class CodApiException implements Exception {
+  const CodApiException(
+    this.statusCode,
+    this.message, {
+    this.loginRequired = false,
+  });
+
+  final int statusCode;
+  final String message;
+  final bool loginRequired;
+
+  @override
+  String toString() => 'CodApiException($statusCode): $message';
+}
+
+class CodApiClient {
+  CodApiClient({http.Client? client, String? baseUrl, Duration? timeout})
+    : _client = client ?? http.Client(),
+      baseUrl = baseUrl ?? ApiConfig.baseUrl,
+      _timeout = timeout ?? ApiConfig.timeout;
+
+  final http.Client _client;
+  final String baseUrl;
+  final Duration _timeout;
+
+  Uri _uri(String path, [Map<String, String>? query]) {
+    final base = Uri.parse('$baseUrl$path');
+    if (query == null || query.isEmpty) return base;
+    return base.replace(queryParameters: query);
+  }
+
+  Uri _nextPageUri(String nextUrl) {
+    final parsed = Uri.parse(nextUrl);
+    if (parsed.path.isEmpty) return parsed;
+    final cleanBase = baseUrl.endsWith('/')
+        ? baseUrl.substring(0, baseUrl.length - 1)
+        : baseUrl;
+    final cleanPath = parsed.path.startsWith('/')
+        ? parsed.path
+        : '/${parsed.path}';
+    final target = Uri.parse('$cleanBase$cleanPath');
+    return parsed.hasQuery ? target.replace(query: parsed.query) : target;
+  }
+
+  Map<String, String> _headers(String token, {bool jsonBody = false}) {
+    final map = <String, String>{
+      'Accept': 'application/json',
+      'Authorization': 'Token $token',
+    };
+    if (jsonBody) {
+      map['Content-Type'] = 'application/json; charset=UTF-8';
+    }
+    return map;
+  }
+
+  Future<List<CodLocation>> fetchLocations({required String token}) async {
+    final res = await _send(
+      () => _client.get(
+        _uri(ApiConfig.codLocationsPath),
+        headers: _headers(token),
+      ),
+    );
+    _checkStatus(res);
+    final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+
+    final List<dynamic> items;
+    if (decoded is List) {
+      items = decoded;
+    } else if (decoded is Map && decoded['results'] is List) {
+      items = decoded['results'] as List<dynamic>;
+    } else if (decoded is Map && decoded['locations'] is List) {
+      items = decoded['locations'] as List<dynamic>;
+    } else {
+      return [];
+    }
+
+    final result = <CodLocation>[];
+    for (final item in items) {
+      if (item is Map<String, dynamic>) {
+        result.add(CodLocation.fromJson(item));
+      } else if (item is Map) {
+        result.add(CodLocation.fromJson(Map<String, dynamic>.from(item)));
+      }
+    }
+    return result;
+  }
+
+  Future<CodLocation> createLocation({
+    required String token,
+    required CodLocation location,
+  }) async {
+    final res = await _send(
+      () => _client.post(
+        _uri(ApiConfig.codLocationsPath),
+        headers: _headers(token, jsonBody: true),
+        body: jsonEncode(location.toJson()),
+      ),
+    );
+    _checkStatus(res);
+    final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+    if (decoded is Map && decoded['location'] is Map) {
+      return CodLocation.fromJson(
+        Map<String, dynamic>.from(decoded['location'] as Map),
+      );
+    }
+    return CodLocation.fromJson(Map<String, dynamic>.from(decoded as Map));
+  }
+
+  Future<CodLocation> updateLocation({
+    required String token,
+    required String locationId,
+    required CodLocation location,
+  }) async {
+    final res = await _send(
+      () => _client.patch(
+        _uri(ApiConfig.codLocationDetailPath(locationId)),
+        headers: _headers(token, jsonBody: true),
+        body: jsonEncode(location.toJson()),
+      ),
+    );
+    _checkStatus(res);
+    final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+    if (decoded is Map && decoded['location'] is Map) {
+      return CodLocation.fromJson(
+        Map<String, dynamic>.from(decoded['location'] as Map),
+      );
+    }
+    return CodLocation.fromJson(Map<String, dynamic>.from(decoded as Map));
+  }
+
+  Future<void> deleteLocation({
+    required String token,
+    required String locationId,
+  }) async {
+    final res = await _send(
+      () => _client.delete(
+        _uri(ApiConfig.codLocationDetailPath(locationId)),
+        headers: _headers(token),
+      ),
+    );
+    _checkStatus(res);
+  }
+
+  Future<PlacePage> searchPlaces({
+    required String token,
+    String keyword = '',
+    String kind = 'all',
+    double? latitude,
+    double? longitude,
+    int? radius,
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    final query = <String, String>{
+      'page': page.toString(),
+      'page_size': pageSize.toString(),
+    };
+    if (keyword.trim().isNotEmpty) {
+      query['keyword'] = keyword.trim();
+    }
+    if (kind.trim().isNotEmpty && kind.trim().toLowerCase() != 'all') {
+      query['kind'] = kind.trim();
+    }
+    if (latitude != null && longitude != null) {
+      query['latitude'] = latitude.toString();
+      query['longitude'] = longitude.toString();
+      if (radius != null) {
+        query['radius'] = radius.toString();
+      }
+    }
+
+    final res = await _send(
+      () => _client.get(
+        _uri(ApiConfig.codPlacesPath, query),
+        headers: _headers(token),
+      ),
+    );
+    _checkStatus(res);
+    final decoded =
+        jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+    return PlacePage.fromJson(decoded);
+  }
+
+  Future<PlacePage> fetchPlacesByUrl({
+    required String token,
+    required String pageUrl,
+  }) async {
+    final res = await _send(
+      () => _client.get(_nextPageUri(pageUrl), headers: _headers(token)),
+    );
+    _checkStatus(res);
+    final decoded =
+        jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+    return PlacePage.fromJson(decoded);
+  }
+
+  Future<http.Response> _send(Future<http.Response> Function() run) async {
+    try {
+      return await run().timeout(_timeout);
+    } on TimeoutException {
+      throw const CodApiException(408, 'Server terlalu lama merespons.');
+    } on http.ClientException {
+      throw const CodApiException(0, 'Tidak dapat terhubung ke server.');
+    }
+  }
+
+  void _checkStatus(http.Response res) {
+    if (res.statusCode >= 200 && res.statusCode < 300) return;
+
+    String message = 'Permintaan gagal (kode ${res.statusCode}).';
+    try {
+      final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+      if (decoded is Map) {
+        if (decoded['message'] is String &&
+            (decoded['message'] as String).isNotEmpty) {
+          message = decoded['message'] as String;
+        } else if (decoded['detail'] is String &&
+            (decoded['detail'] as String).isNotEmpty) {
+          message = decoded['detail'] as String;
+        }
+      }
+    } on FormatException {
+      // Pakai pesan default sesuai status code.
+    }
+
+    if (res.statusCode == 401) {
+      throw CodApiException(401, message, loginRequired: true);
+    }
+    if (res.statusCode == 403) {
+      throw CodApiException(403, 'Anda tidak memiliki izin untuk aksi ini.');
+    }
+    if (res.statusCode == 404) {
+      throw CodApiException(404, 'Data tidak ditemukan.');
+    }
+    if (res.statusCode == 409) {
+      throw CodApiException(409, 'Lokasi masih digunakan dalam jadwal COD.');
+    }
+    throw CodApiException(res.statusCode, message);
+  }
+}
