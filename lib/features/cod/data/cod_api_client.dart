@@ -7,6 +7,10 @@ import '../../../config/api_config.dart';
 import '../models/cod_location.dart';
 import '../models/place.dart';
 
+/// Alias untuk objek JSON. Dipakai agar tidak perlu menulis
+/// `Map<String, dynamic>` berulang kali.
+typedef CodJson = Map<String, dynamic>;
+
 class CodApiException implements Exception {
   const CodApiException(
     this.statusCode,
@@ -38,6 +42,8 @@ class CodApiClient {
     return base.replace(queryParameters: query);
   }
 
+  /// Membangun ulang alamat halaman berikutnya dari `baseUrl`, karena server
+  /// bisa mengirim `next` dengan skema `http` (diblokir Android).
   Uri _nextPageUri(String nextUrl) {
     final parsed = Uri.parse(nextUrl);
     if (parsed.path.isEmpty) return parsed;
@@ -52,15 +58,59 @@ class CodApiClient {
   }
 
   Map<String, String> _headers(String token, {bool jsonBody = false}) {
-    final map = <String, String>{
-      'Accept': 'application/json',
-      'Authorization': 'Token $token',
-    };
+    final map = <String, String>{'Accept': 'application/json'};
+    if (token.trim().isNotEmpty) {
+      map['Authorization'] = 'Token ${token.trim()}';
+    }
     if (jsonBody) {
       map['Content-Type'] = 'application/json; charset=UTF-8';
     }
     return map;
   }
+
+  List<CodJson> _extractMapList(
+    dynamic decoded, {
+    required List<String> wrapperKeys,
+  }) {
+    final List<dynamic> rawItems;
+    if (decoded is List) {
+      rawItems = decoded;
+    } else if (decoded is Map) {
+      List<dynamic>? found;
+      for (final key in wrapperKeys) {
+        if (decoded[key] is List) {
+          found = decoded[key] as List<dynamic>;
+          break;
+        }
+      }
+      if (found == null) return <CodJson>[];
+      rawItems = found;
+    } else {
+      return <CodJson>[];
+    }
+
+    final result = <CodJson>[];
+    for (final item in rawItems) {
+      if (item is CodJson) {
+        result.add(item);
+      } else if (item is Map) {
+        result.add(CodJson.from(item));
+      }
+    }
+    return result;
+  }
+
+  CodJson _extractSingleMap(dynamic decoded, {required String wrapperKey}) {
+    if (decoded is Map) {
+      final raw = decoded[wrapperKey] is Map
+          ? decoded[wrapperKey] as Map
+          : decoded;
+      return CodJson.from(raw);
+    }
+    return <String, dynamic>{};
+  }
+
+  // --- Lokasi COD ---
 
   Future<List<CodLocation>> fetchLocations({required String token}) async {
     final res = await _send(
@@ -71,27 +121,11 @@ class CodApiClient {
     );
     _checkStatus(res);
     final decoded = jsonDecode(utf8.decode(res.bodyBytes));
-
-    final List<dynamic> items;
-    if (decoded is List) {
-      items = decoded;
-    } else if (decoded is Map && decoded['results'] is List) {
-      items = decoded['results'] as List<dynamic>;
-    } else if (decoded is Map && decoded['locations'] is List) {
-      items = decoded['locations'] as List<dynamic>;
-    } else {
-      return [];
-    }
-
-    final result = <CodLocation>[];
-    for (final item in items) {
-      if (item is Map<String, dynamic>) {
-        result.add(CodLocation.fromJson(item));
-      } else if (item is Map) {
-        result.add(CodLocation.fromJson(Map<String, dynamic>.from(item)));
-      }
-    }
-    return result;
+    final maps = _extractMapList(
+      decoded,
+      wrapperKeys: const ['results', 'locations'],
+    );
+    return maps.map(CodLocation.fromJson).toList();
   }
 
   Future<CodLocation> createLocation({
@@ -107,12 +141,8 @@ class CodApiClient {
     );
     _checkStatus(res);
     final decoded = jsonDecode(utf8.decode(res.bodyBytes));
-    if (decoded is Map && decoded['location'] is Map) {
-      return CodLocation.fromJson(
-        Map<String, dynamic>.from(decoded['location'] as Map),
-      );
-    }
-    return CodLocation.fromJson(Map<String, dynamic>.from(decoded as Map));
+    final map = _extractSingleMap(decoded, wrapperKey: 'location');
+    return CodLocation.fromJson(map);
   }
 
   Future<CodLocation> updateLocation({
@@ -129,12 +159,8 @@ class CodApiClient {
     );
     _checkStatus(res);
     final decoded = jsonDecode(utf8.decode(res.bodyBytes));
-    if (decoded is Map && decoded['location'] is Map) {
-      return CodLocation.fromJson(
-        Map<String, dynamic>.from(decoded['location'] as Map),
-      );
-    }
-    return CodLocation.fromJson(Map<String, dynamic>.from(decoded as Map));
+    final map = _extractSingleMap(decoded, wrapperKey: 'location');
+    return CodLocation.fromJson(map);
   }
 
   Future<void> deleteLocation({
@@ -149,6 +175,8 @@ class CodApiClient {
     );
     _checkStatus(res);
   }
+
+  // --- Rekomendasi Tempat (Places) ---
 
   Future<PlacePage> searchPlaces({
     required String token,
@@ -185,9 +213,9 @@ class CodApiClient {
       ),
     );
     _checkStatus(res);
-    final decoded =
-        jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-    return PlacePage.fromJson(decoded);
+    final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+    final map = _extractSingleMap(decoded, wrapperKey: 'page');
+    return PlacePage.fromJson(map);
   }
 
   Future<PlacePage> fetchPlacesByUrl({
@@ -198,10 +226,88 @@ class CodApiClient {
       () => _client.get(_nextPageUri(pageUrl), headers: _headers(token)),
     );
     _checkStatus(res);
-    final decoded =
-        jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-    return PlacePage.fromJson(decoded);
+    final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+    final map = _extractSingleMap(decoded, wrapperKey: 'page');
+    return PlacePage.fromJson(map);
   }
+
+  // --- Peminjaman & Jadwal COD ---
+
+  Future<List<CodJson>> fetchLoans({required String token}) async {
+    final res = await _send(
+      () => _client.get(_uri(ApiConfig.codLoansPath), headers: _headers(token)),
+    );
+    _checkStatus(res);
+    final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+    return _extractMapList(decoded, wrapperKeys: const ['results', 'loans']);
+  }
+
+  Future<List<CodJson>> fetchSchedulesByLoan({
+    required String token,
+    required String loanId,
+  }) async {
+    final res = await _send(
+      () => _client.get(
+        _uri(ApiConfig.codLoanSchedulesPath(loanId)),
+        headers: _headers(token),
+      ),
+    );
+    _checkStatus(res);
+    final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+    return _extractMapList(
+      decoded,
+      wrapperKeys: const ['results', 'schedules'],
+    );
+  }
+
+  Future<CodJson> createSchedule({
+    required String token,
+    required String loanId,
+    required CodJson payload,
+  }) async {
+    final res = await _send(
+      () => _client.post(
+        _uri(ApiConfig.codLoanSchedulesPath(loanId)),
+        headers: _headers(token, jsonBody: true),
+        body: jsonEncode(payload),
+      ),
+    );
+    _checkStatus(res);
+    final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+    return _extractSingleMap(decoded, wrapperKey: 'schedule');
+  }
+
+  Future<CodJson> updateSchedule({
+    required String token,
+    required String scheduleId,
+    required CodJson payload,
+  }) async {
+    final res = await _send(
+      () => _client.patch(
+        _uri(ApiConfig.codScheduleDetailPath(scheduleId)),
+        headers: _headers(token, jsonBody: true),
+        body: jsonEncode(payload),
+      ),
+    );
+    _checkStatus(res);
+    final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+    return _extractSingleMap(decoded, wrapperKey: 'schedule');
+  }
+
+  Future<void> deleteSchedule({
+    required String token,
+    required String scheduleId,
+  }) async {
+    final res = await _send(
+      () => _client.delete(
+        _uri(ApiConfig.codScheduleDetailPath(scheduleId)),
+        headers: _headers(token),
+      ),
+    );
+    _checkStatus(res);
+  }
+
+  // --- Helper HTTP & Status ---
 
   Future<http.Response> _send(Future<http.Response> Function() run) async {
     try {
@@ -236,13 +342,19 @@ class CodApiClient {
       throw CodApiException(401, message, loginRequired: true);
     }
     if (res.statusCode == 403) {
-      throw CodApiException(403, 'Anda tidak memiliki izin untuk aksi ini.');
+      throw const CodApiException(
+        403,
+        'Anda tidak memiliki izin untuk aksi ini.',
+      );
     }
     if (res.statusCode == 404) {
-      throw CodApiException(404, 'Data tidak ditemukan.');
+      throw const CodApiException(404, 'Data tidak ditemukan.');
     }
     if (res.statusCode == 409) {
-      throw CodApiException(409, 'Lokasi masih digunakan dalam jadwal COD.');
+      throw const CodApiException(
+        409,
+        'Lokasi masih digunakan dalam jadwal COD.',
+      );
     }
     throw CodApiException(res.statusCode, message);
   }

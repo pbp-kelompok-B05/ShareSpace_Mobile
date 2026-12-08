@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:sharespace_mobile/screens/cod_schedule_screen.dart';
 
 import '../features/items/presentation/items_page.dart';
 import '../screens/auth_profile_page.dart';
@@ -31,6 +32,7 @@ class _AppShellState extends State<AppShell> {
         AppModule.loans => const LoanScreen(showAppBar: false),
         AppModule.cod => const CodScreen(),
         AppModule.reviews => const ReviewScreen(),
+        AppModule.codschedule => const CodScheduleScreen(),
       };
 
   Future<void> _handleLogout() async {
