@@ -34,4 +34,7 @@ class ApiConfig {
 
   /// Endpoint Modul 2 (app `items` di Django).
   static const String itemsPath = '/api/v1/items/';
+
+  /// Prefiks endpoint Modul 5 (app `review` di Django).
+  static const String reviewPath = '/api/review/';
 }
