@@ -258,7 +258,11 @@ void main() {
   });
 
   group('visibilitas aksi berdasarkan pemilik', () {
-    Widget detailFor({int? currentUserId, bool isStaff = false}) {
+    Widget detailFor({
+      int? currentUserId,
+      String? currentUsername,
+      bool isStaff = false,
+    }) {
       // sampleItemJson memakai owner id = 7 (budi).
       final item = Item.fromJson(sampleItemJson(id: 1));
       return MaterialApp(
@@ -266,6 +270,7 @@ void main() {
           item: item,
           service: _service((_) async => _json(sampleItemJson(id: 1))),
           currentUserId: currentUserId,
+          currentUsername: currentUsername,
           isStaff: isStaff,
         ),
       );
@@ -282,6 +287,24 @@ void main() {
 
     testWidgets('pemilik melihat tombol edit dan hapus', (tester) async {
       await tester.pumpWidget(detailFor(currentUserId: 7));
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('Edit barang'), findsOneWidget);
+      expect(find.byTooltip('Hapus barang'), findsOneWidget);
+    });
+
+    testWidgets('non-pemilik berdasarkan username tidak melihat tombol aksi',
+        (tester) async {
+      await tester.pumpWidget(detailFor(currentUsername: 'siti'));
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('Edit barang'), findsNothing);
+      expect(find.byTooltip('Hapus barang'), findsNothing);
+    });
+
+    testWidgets('pemilik berdasarkan username melihat tombol edit dan hapus',
+        (tester) async {
+      await tester.pumpWidget(detailFor(currentUsername: 'Budi'));
       await tester.pumpAndSettle();
 
       expect(find.byTooltip('Edit barang'), findsOneWidget);

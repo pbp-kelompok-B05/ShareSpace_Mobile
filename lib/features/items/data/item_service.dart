@@ -291,9 +291,9 @@ class ItemService {
     return null;
   }
 
-  /// 403 untuk user anonim. DRF SessionAuthentication membalas 403 (bukan 401)
-  /// dengan detail "Authentication credentials were not provided."
+  /// 401 (TokenAuthentication) atau 403 anonim (SessionAuthentication).
   bool _isLoginRequired(http.Response response) {
+    if (response.statusCode == 401) return true;
     if (response.statusCode != 403) return false;
     final detail = _detailOf(response);
     return detail == null || detail.startsWith('Authentication credentials');
@@ -304,6 +304,12 @@ class ItemService {
   String _errorMessage(http.Response response) {
     final detail = _detailOf(response);
     final status = response.statusCode;
+    if (status == 401) {
+      if (detail != null && detail.toLowerCase().contains('invalid token')) {
+        return 'Sesi tidak valid atau sudah kedaluwarsa. Silakan login ulang.';
+      }
+      return 'Silakan login terlebih dahulu.';
+    }
     if (_isLoginRequired(response)) return 'Silakan login terlebih dahulu.';
     if (status == 403) {
       if (detail!.startsWith('CSRF')) {
