@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import '../data/loan_request.dart';
 import '../data/loan_service.dart';
+import 'loan_form_page.dart';
 
 class LoanDetailPage extends StatefulWidget {
-  const LoanDetailPage({super.key, required this.loanId, required this.service});
+  const LoanDetailPage({super.key, required this.loanId, required this.service, this.onChanged});
 
   final String loanId;
   final LoanService service;
+  final VoidCallback? onChanged;
 
   @override
   State<LoanDetailPage> createState() => _LoanDetailPageState();
@@ -14,6 +16,7 @@ class LoanDetailPage extends StatefulWidget {
 
 class _LoanDetailPageState() extends State<LoanDetailPage> {
   late Future<LoanRequest> _loan;
+  bool _cancelling = false;
   
   @override
   void initState() {
@@ -27,11 +30,97 @@ class _LoanDetailPageState() extends State<LoanDetailPage> {
     });
   }
 
+  // Muat ulang detail, perbarui daftar, lalu tampilkan pesan
+  void _refreshTransaction(String message) {
+    _retry();
+    widget.onChanged?.call();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  // Buka form dengan tanggal dan catatan transaksi sekarang
+  Future _editLoan(LoanRequest loan) async {
+    final message = await Navigator.of(context).push(
+      MaterialPageRoute<String>(
+        builder: (_) => LoanFormPage(
+          itemId: loan.itemId,
+          itemName: loan.itemName,
+          initialDates: DateTimeRange(
+            start: loan.startDate,
+            end: loan.dueDate,
+          ),
+          initialNotes: loan.notes,
+          onSave: (dates, notes) {
+            return widget.service.updateLoan(
+              loanId: loan.id,
+              startDate: dates.start,
+              dueDate: dates.end,
+              notes: notes,
+            );
+          },
+        ),
+      ),
+    );
+
+    // Jika pengguna hanya menekan Kembali, message bernilai null.
+    if (mounted && message != null) {
+      _refreshTransaction(message);
+    }
+  }
+
+  // Konfirmasi sebelum mengirim pembatalan ke Django
+  Future _cancelLoan(LoanRequest loan) async {
+    if (_cancelling) return;
+    setState(() => _cancelling = true);
+
+    try {
+      final confirmed = await showDialog(
+        context: context,
+        builder: (dialogContext) {
+          return AlertDialog(
+            title: const Text('Batalkan pengajuan?'),
+            content: Text('Batalkan pengajuan untuk ${loan.itemName}?'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Kembali'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('Ya, batalkan'),
+              ),
+            ],
+          );
+        },
+      );
+
+      if (!mounted || confirmed != true) return;
+
+      await widget.service.cancelLoan(loan.id);
+
+      if (mounted) {
+        _refreshTransaction('Pengajuan berhasil dibatalkan.');
+      }
+    } on LoanApiException catch (error) {
+      if (mounted) _refreshTransaction(error.message);
+    } finally {
+      if (mounted) setState(() => _cancelling = false);
+    }
+  }
+
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Detail Peminjaman')),
-      body: FutureBuilder<LoanRequest>(future: _loan, builder: _buildResult)
+    return PopScope(
+      canPop: !_cancelling,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Detail Peminjaman')),
+        body: FutureBuilder(
+          future: _loan,
+          builder: _buildResult,
+        ),
+      ),
     );
   }
 
@@ -84,6 +173,16 @@ class _LoanDetailPageState() extends State<LoanDetailPage> {
         _buildInfo('Catatan', loan.notes.isEmpty ? 'Tidak ada catatan.' : loan.notes),
         if (returnDate != null) _buildInfo('Pengembalian diajukan pada', _formatDate(returnDate.toLocal())),
         if (contactUrl != null) _buildInfo('Kontak', _contactText(contactUrl)),
+        if (loan.availableActions.contains('edit'))
+          OutlinedButton(
+            onPressed: _cancelling ? null : () => _editLoan(loan),
+            child: const Text('Edit pengajuan'),
+          ),
+        if (loan.availableActions.contains('cancel'))
+          TextButton(
+            onPressed: _cancelling ? null : () => _cancelLoan(loan),
+            child: const Text('Batalkan pengajuan'),
+          ),
       ],
     );
   }

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../../../config/api_config.dart';
 import 'loan_request.dart';
+import 'loan_csrf.dart' if (dart.library.js_interop) 'loan_csrf_web.dart';
 
 enum LoanRole {
   borrower,
@@ -108,7 +109,7 @@ class LoanService {
         if (detail is String) return detail;
 
         // Django mengirim kesalahan filter sebagai {"status": ["..."]} atau {"role": ["..."]}.
-        for (final field in ['status', 'role']) {
+        for (final field in ['start_date', 'due_date', 'notes', 'status', 'role', 'non_field_errors']) {
           final errors = body[field];
           if (errors is List && errors.isNotEmpty) {
             return errors.first.toString();
@@ -124,5 +125,81 @@ class LoanService {
       404 => 'Data transaksi atau halaman tidak ditemukan.',
       _ => 'Gagal mengambil transaksi (HTTP ${response.statusCode}).',
     };
+  }
+
+  // Header untuk request yang mengubah data
+  Map<String, String> _writeHeaders(Uri uri) {
+    final header = {
+      'Accept': 'application/json',
+      'Content-Type': 'application/json',
+    };
+    final csrfToken = readLoanCsrfToken(uri);
+    
+    if (csrfToken != null && csrfToken.isNotEmpty) {
+      header['X-CSRFToken'] = csrfToken;
+    }
+
+    return header;
+  }
+
+  // Ubah format DateTime
+  String _formatApiDate(DateTime date) {
+    final year = date.year.toString().padLeft(4, '0');
+    final month = date.month.toString().padLeft(2, '0');
+    final day = date.day.toString().padLeft(2, '0');
+
+    return '$year-$month-$day';
+  }
+
+  // Edit tanggal dan catatan satu pengajuan
+  Future updateLoan({
+    required String loanId,
+    required DateTime startDate,
+    required DateTime dueDate,
+    required String notes,
+  }) async {
+    final uri = _loansUri.resolve('${Uri.encodeComponent(loanId)}');
+    final body = {
+      'start_date': _formatApiDate(startDate),
+      'due_date': _formatApiDate(dueDate),
+      'notes': notes.trim(),
+    };
+
+    await _checkChange(_client.patch(
+      uri,
+      headers: _writeHeaders(uri),
+      body: jsonEncode(body),
+    ));
+  }
+
+  // Periksa hasil request (200 berhasil)
+  Future _checkChange(Future request) async {
+    final http.Response response;
+
+    try {
+      response = await request.timeout(ApiConfig.timeout);
+    } on TimeoutException {
+      throw const LoanApiException('Server belum memberi konfirmasi. Periksa kembali transaksi.');
+    } on http.ClientException {
+      throw const LoanApiException('Server belum memberi konfirmasi. Periksa kembali transaksi.');
+    }
+
+    if (response.statusCode != 200) {
+      throw LoanApiException(
+        _errorMessage(response),
+        statusCode: response.statusCode,
+      );
+    }
+  }
+
+  Future cancelLoan(String loanId) async {
+    final uri = _loansUri.resolve('${Uri.encodeComponent(loanId)}/cancel/');
+
+    await _checkChange(
+      _client.post(
+        uri,
+        headers: _writeHeaders(uri)
+      ),
+    );
   }
 }

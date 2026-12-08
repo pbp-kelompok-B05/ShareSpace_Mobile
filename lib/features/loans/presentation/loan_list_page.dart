@@ -196,7 +196,11 @@ class _LoanListPage extends State<LoanListPage> {
         Navigator.of(context).push(
           MaterialPageRoute(
             builder: (context) {
-              return LoanDetailPage(loanId: loan.id, service: _service);
+              return LoanDetailPage(
+                loanId: loan.id, 
+                service: _service, 
+                onChanged: () => _loadPage(1)
+              );
             }
           )
         );
