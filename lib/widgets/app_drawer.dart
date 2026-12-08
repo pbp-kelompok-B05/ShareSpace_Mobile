@@ -6,8 +6,7 @@ enum AppModule {
   items('Katalog Barang', Icons.storefront_outlined),
   loans('Transaksi Peminjaman', Icons.swap_horiz),
   cod('Lokasi COD & Jadwal', Icons.place_outlined),
-  reviews('Review & Laporan', Icons.star_outline),
-  codschedule('test', Icons.place_outlined);
+  reviews('Review & Laporan', Icons.star_outline);
 
   const AppModule(this.title, this.icon);
 

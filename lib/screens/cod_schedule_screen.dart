@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../features/cod/data/cod_api_client.dart';
 import '../features/cod/models/cod_location.dart';
+import '../features/cod/presentation/cod_map.dart';
 import '../services/auth_state.dart';
 
 /// Halaman Kelola Jadwal COD yang dibuka dari Detail Peminjaman suatu transaksi.
@@ -65,6 +66,16 @@ class _CodScheduleScreenState extends State<CodScheduleScreen> {
   String? _editingScheduleId;
   String? _deletingScheduleId;
   bool _isSubmitting = false;
+
+  CodLocation? get _selectedLocationObject {
+    if (_selectedLocationId == null || _selectedLocationId!.isEmpty) {
+      return null;
+    }
+    for (final loc in _locations) {
+      if (loc.id == _selectedLocationId) return loc;
+    }
+    return null;
+  }
 
   @override
   void initState() {
@@ -528,6 +539,31 @@ class _CodScheduleScreenState extends State<CodScheduleScreen> {
             ),
           ],
 
+          const SizedBox(height: 14),
+
+          CodMap(
+            locations: _locations,
+            selectedLocation: _selectedLocationObject,
+            allowPickPoint: false,
+            onSelectLocation: (loc) {
+              if (_isSubmitting) return;
+              setState(() => _selectedLocationId = loc.id);
+              _showSnackBar('Lokasi dipilih: ${loc.name}');
+            },
+          ),
+          if (_selectedLocationObject != null) ...[
+            const SizedBox(height: 6),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Text(
+                'Lokasi terpilih: ${_selectedLocationObject!.name} • '
+                '${_selectedLocationObject!.address}',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
 
           // Ringkasan Transaksi
