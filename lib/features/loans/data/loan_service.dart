@@ -31,7 +31,7 @@ enum LoanAction {
   ),
   markBorrowed(
     'mark_borrowed',
-    'Ajukan pengembalian',
+    'Tandai sudah diserahkan',
     'Pastikan barang sudah diterima oleh peminjam.',
     'Penyerahan barang berhasil dicatat.',
   ),

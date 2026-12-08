@@ -23,7 +23,7 @@ class _LoanListPage extends State<LoanListPage> {
   static const statusLabels = {
     '': 'Semua status',
     'pending': 'Menunggu konfirmasi',
-    'apporved': 'Disetujui',
+    'approved': 'Disetujui',
     'borrowed': 'Dipinjam',
     'completed': 'Selesai',
     'rejected': 'Ditolak',
@@ -184,7 +184,7 @@ class _LoanListPage extends State<LoanListPage> {
     if (widget.role == LoanRole.borrower) {
       contact = 'Pemilik: ${loan.ownerName}';
     } else {
-      contact = 'Pemilik: ${loan.borrowerName}';
+      contact = 'Peminjam: ${loan.borrowerName}';
     }
 
     return ListTile(
