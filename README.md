@@ -50,20 +50,19 @@ Aplikasi Flutter dirancang untuk memakai backend Django dari ShareSpace Web di P
 
 #### Modul 2 — Katalog & Manajemen Barang (`/api/v1/items/`)
 
-| Method                         | Endpoint                         | Akses                                      | Deskripsi                                   |
-| ------------------------------ | -------------------------------- | ------------------------------------------ | ------------------------------------------- |
-| `GET`, `HEAD`              | `/api/v1/items/`               | Publik                                     | Daftar barang yang tampil di katalog.       |
-| `POST`                       | `/api/v1/items/`               | Pengguna login                             | Menambahkan barang milik akun tersebut.     |
-| `GET`, `HEAD`              | `/api/v1/items/mine/`          | Pengguna login                             | Daftar barang milik akun yang sedang login. |
-| `GET`, `HEAD`              | `/api/v1/items/<int:item_id>/` | Publik untuk barang yang tampil di katalog | Detail barang.                              |
-| `PUT`, `PATCH`, `DELETE` | `/api/v1/items/<int:item_id>/` | Pemilik barang atau staff                  | Memperbarui atau menghapus barang.          |
+| Method | Endpoint | Akses | Deskripsi |
+| --- | --- | --- | --- |
+| `GET`, `HEAD` | `/api/v1/items/` | Publik | Daftar barang yang tampil di katalog. |
+| `POST` | `/api/v1/items/` | Pengguna login | Menambahkan barang milik akun tersebut. |
+| `GET`, `HEAD` | `/api/v1/items/mine/` | Pengguna login | Daftar barang milik akun yang sedang login. |
+| `GET`, `HEAD` | `/api/v1/items/<int:item_id>/` | Publik untuk barang yang tampil di katalog | Detail barang. |
+| `PUT`, `PATCH`, `DELETE` | `/api/v1/items/<int:item_id>/` | Pemilik barang atau staff | Memperbarui atau menghapus barang. |
 
 #### Modul 4 — Lokasi COD & Jadwal Pengambilan (`/api/cod/`)
 
 Endpoint berikut tersedia di backend Django ShareSpace.
 
 **Base URL:**
-
 ```text
 /api/cod/
 ```
@@ -72,31 +71,31 @@ Path di atas digabung dengan base URL PWS, atau `http://10.0.2.2:8000` jika apli
 
 **Daftar Endpoint:**
 
-| Method    | Endpoint                             | Deskripsi                                                   | Catatan                                                                                  |
-| --------- | ------------------------------------ | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| GET       | `/locations/`                      | Mengambil daftar lokasi COD                                 |                                                                                          |
-| POST      | `/locations/`                      | Menambahkan lokasi COD                                      |                                                                                          |
-| GET       | `/locations/<uuid:pk>/`            | Mengambil detail lokasi COD                                 | 404 jika tidak ditemukan                                                                 |
-| PUT/PATCH | `/locations/<uuid:pk>/`            | Memperbarui lokasi COD                                      | Hanya pembuat atau staff                                                                 |
-| DELETE    | `/locations/<uuid:pk>/`            | Menghapus lokasi COD                                        | Hapus permanen, hanya pembuat atau staff. 409 jika masih dipakai jadwal COD              |
-| GET       | `/loans/<uuid:loan_id>/schedules/` | Mengambil jadwal COD berdasarkan transaksi peminjaman       | Hanya borrower, pemilik barang, atau superuser (selain itu 404)                          |
-| POST      | `/loans/<uuid:loan_id>/schedules/` | Menambahkan jadwal COD                                      | Hanya jika status pinjaman `pending`, `approved`, atau `borrowed` (selain itu 400) |
-| GET       | `/schedules/<uuid:pk>/`            | Mengambil detail jadwal COD                                 | Hanya borrower, pemilik barang, atau superuser (selain itu 404)                          |
-| PUT/PATCH | `/schedules/<uuid:pk>/`            | Memperbarui jadwal COD                                      | Hanya jika status pinjaman `pending`, `approved`, atau `borrowed` (selain itu 400) |
-| DELETE    | `/schedules/<uuid:pk>/`            | Menghapus jadwal COD                                        | Hanya jika status pinjaman `pending` atau `approved` (selain itu 400)                |
-| GET       | `/places/`                         | Mencari tempat berdasarkan kata kunci, kategori, dan lokasi | Respons dipaginasi, input tidak valid mengembalikan 400                                  |
+| Method | Endpoint | Deskripsi | Catatan |
+|---|---|---|---|
+| GET | `/locations/` | Mengambil daftar lokasi COD | |
+| POST | `/locations/` | Menambahkan lokasi COD | |
+| GET | `/locations/<uuid:pk>/` | Mengambil detail lokasi COD | 404 jika tidak ditemukan |
+| PUT/PATCH | `/locations/<uuid:pk>/` | Memperbarui lokasi COD | Hanya pembuat atau staff |
+| DELETE | `/locations/<uuid:pk>/` | Menghapus lokasi COD | Hapus permanen, hanya pembuat atau staff. 409 jika masih dipakai jadwal COD |
+| GET | `/loans/<uuid:loan_id>/schedules/` | Mengambil jadwal COD berdasarkan transaksi peminjaman | Hanya borrower, pemilik barang, atau superuser (selain itu 404) |
+| POST | `/loans/<uuid:loan_id>/schedules/` | Menambahkan jadwal COD | Hanya jika status pinjaman `pending`, `approved`, atau `borrowed` (selain itu 400) |
+| GET | `/schedules/<uuid:pk>/` | Mengambil detail jadwal COD | Hanya borrower, pemilik barang, atau superuser (selain itu 404) |
+| PUT/PATCH | `/schedules/<uuid:pk>/` | Memperbarui jadwal COD | Hanya jika status pinjaman `pending`, `approved`, atau `borrowed` (selain itu 400) |
+| DELETE | `/schedules/<uuid:pk>/` | Menghapus jadwal COD | Hanya jika status pinjaman `pending` atau `approved` (selain itu 400) |
+| GET | `/places/` | Mencari tempat berdasarkan kata kunci, kategori, dan lokasi | Respons dipaginasi, input tidak valid mengembalikan 400 |
 
 **Query Parameters untuk Places:**
 
-| Parameter     | Deskripsi                                                                                  |
-| ------------- | ------------------------------------------------------------------------------------------ |
-| `keyword`   | Kata kunci pencarian tempat (mencocokkan nama atau alamat)                                 |
-| `kind`      | Kategori tempat. `kind=all` berarti tanpa filter                                         |
-| `latitude`  | Latitude lokasi pencarian (-90 sampai 90). Harus dikirim bersama `longitude`             |
-| `longitude` | Longitude lokasi pencarian (-180 sampai 180). Harus dikirim bersama `latitude`           |
-| `radius`    | Radius pencarian dalam meter (1-50000, default 1000). Hanya berlaku jika koordinat dikirim |
-| `page`      | Nomor halaman hasil                                                                        |
-| `page_size` | Jumlah data per halaman (default 20, maksimum 100)                                         |
+| Parameter | Deskripsi |
+|---|---|
+| `keyword` | Kata kunci pencarian tempat (mencocokkan nama atau alamat) |
+| `kind` | Kategori tempat. `kind=all` berarti tanpa filter |
+| `latitude` | Latitude lokasi pencarian (-90 sampai 90). Harus dikirim bersama `longitude` |
+| `longitude` | Longitude lokasi pencarian (-180 sampai 180). Harus dikirim bersama `latitude` |
+| `radius` | Radius pencarian dalam meter (1-50000, default 1000). Hanya berlaku jika koordinat dikirim |
+| `page` | Nomor halaman hasil |
+| `page_size` | Jumlah data per halaman (default 20, maksimum 100) |
 
 Jika koordinat dikirim, hasil diurutkan berdasarkan jarak terdekat. Jika tidak, hasil diurutkan berdasarkan nama.
 
@@ -117,46 +116,46 @@ Respons dipaginasi (`CODPlacesPagination`), bukan array polos.
 
 **Kode Error:**
 
-| Kode | Keterangan                                                                       |
-| ---- | -------------------------------------------------------------------------------- |
-| 400  | Input tidak valid (parameter Places, atau status pinjaman tidak memenuhi syarat) |
-| 403  | Tidak terautentikasi atau tidak memiliki izin                                    |
-| 404  | Resource tidak ditemukan atau tidak dapat diakses pengguna                       |
-| 409  | Lokasi COD tidak dapat dihapus karena masih dipakai jadwal COD                   |
+| Kode | Keterangan |
+|---|---|
+| 400 | Input tidak valid (parameter Places, atau status pinjaman tidak memenuhi syarat) |
+| 403 | Tidak terautentikasi atau tidak memiliki izin |
+| 404 | Resource tidak ditemukan atau tidak dapat diakses pengguna |
+| 409 | Lokasi COD tidak dapat dihapus karena masih dipakai jadwal COD |
 
 **Catatan:** Daftar ini mendokumentasikan API di Django. Halaman COD Flutter untuk Checkpoint 1 belum memanggil endpoint tersebut.
 
 #### Modul 3 — Transaksi Peminjaman (`/api/loans/`)
 
-| Method            | Endpoint                                 | Akses                                 | Deskripsi                                                                                                         |
-| ----------------- | ---------------------------------------- | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `GET`, `HEAD` | `/api/loans/?role=borrower`            | Pengguna login (`IsAuthenticated`)  | Daftar pengajuan milik pengguna sebagai peminjam, mendukung filter `status` dan paginasi `page`.              |
-| `GET`, `HEAD` | `/api/loans/?role=lender`              | Pengguna login (`IsAuthenticated`)  | Daftar pengajuan untuk barang milik pengguna, mendukung filter `status` dan paginasi `page`.                  |
-| `POST`          | `/api/loans/`                          | Pengguna login dengan reCAPTCHA valid | Mengajukan peminjaman dengan `item`, `start_date`, `due_date`, dan `notes` opsional.                      |
-| `GET`, `HEAD` | `/api/loans/<uuid:pk>/`                | Peminjam atau pemilik barang terkait  | Mengambil detail transaksi, status, dan daftar tindakan yang dapat dilakukan pengguna.                            |
-| `PATCH`         | `/api/loans/<uuid:pk>/`                | Peminjam terkait                      | Memperbarui tanggal atau catatan pengajuan yang masih berstatus `pending`.                                      |
-| `POST`          | `/api/loans/<uuid:pk>/cancel/`         | Peminjam terkait                      | Membatalkan pengajuan yang masih berstatus `pending`.                                                           |
-| `POST`          | `/api/loans/<uuid:pk>/approve/`        | Pemilik barang terkait                | Menyetujui pengajuan, membuat barang tidak tersedia, dan menolak pengajuan pending lainnya untuk barang tersebut. |
-| `POST`          | `/api/loans/<uuid:pk>/reject/`         | Pemilik barang terkait                | Menolak pengajuan yang masih berstatus `pending`.                                                               |
-| `POST`          | `/api/loans/<uuid:pk>/mark-borrowed/`  | Pemilik barang terkait                | Mencatat penyerahan barang dengan mengubah status `approved` menjadi `borrowed`.                              |
-| `POST`          | `/api/loans/<uuid:pk>/request-return/` | Peminjam terkait                      | Mengajukan pengembalian barang pada transaksi berstatus `borrowed`.                                             |
-| `POST`          | `/api/loans/<uuid:pk>/complete/`       | Pemilik barang terkait                | Mengonfirmasi pengembalian, menyelesaikan transaksi, dan membuat barang tersedia kembali jika belum dihapus.      |
+| Method | Endpoint | Akses | Deskripsi |
+| --- | --- | --- | --- |
+| `GET`, `HEAD` | `/api/loans/?role=borrower` | Pengguna login (`IsAuthenticated`) | Daftar pengajuan milik pengguna sebagai peminjam, mendukung filter `status` dan paginasi `page`. |
+| `GET`, `HEAD` | `/api/loans/?role=lender` | Pengguna login (`IsAuthenticated`) | Daftar pengajuan untuk barang milik pengguna, mendukung filter `status` dan paginasi `page`. |
+| `POST` | `/api/loans/` | Pengguna login dengan reCAPTCHA valid | Mengajukan peminjaman dengan `item`, `start_date`, `due_date`, dan `notes` opsional. |
+| `GET`, `HEAD` | `/api/loans/<uuid:pk>/` | Peminjam atau pemilik barang terkait | Mengambil detail transaksi, status, dan daftar tindakan yang dapat dilakukan pengguna. |
+| `PATCH` | `/api/loans/<uuid:pk>/` | Peminjam terkait | Memperbarui tanggal atau catatan pengajuan yang masih berstatus `pending`. |
+| `POST` | `/api/loans/<uuid:pk>/cancel/` | Peminjam terkait | Membatalkan pengajuan yang masih berstatus `pending`. |
+| `POST` | `/api/loans/<uuid:pk>/approve/` | Pemilik barang terkait | Menyetujui pengajuan, membuat barang tidak tersedia, dan menolak pengajuan pending lainnya untuk barang tersebut. |
+| `POST` | `/api/loans/<uuid:pk>/reject/` | Pemilik barang terkait | Menolak pengajuan yang masih berstatus `pending`. |
+| `POST` | `/api/loans/<uuid:pk>/mark-borrowed/` | Pemilik barang terkait | Mencatat penyerahan barang dengan mengubah status `approved` menjadi `borrowed`. |
+| `POST` | `/api/loans/<uuid:pk>/request-return/` | Peminjam terkait | Mengajukan pengembalian barang pada transaksi berstatus `borrowed`. |
+| `POST` | `/api/loans/<uuid:pk>/complete/` | Pemilik barang terkait | Mengonfirmasi pengembalian, menyelesaikan transaksi, dan membuat barang tersedia kembali jika belum dihapus. |
 
 #### Modul 5 — Review, Reputasi & Laporan (`/api/review/`)
 
 Semua endpoint membutuhkan login dengan header `Authorization: Token <key>` (dari `/api/v1/auth/token/`); request tanpa login dijawab `401`. Pengguna lain hanya bisa melihat data publik, sedangkan ulasan dan laporan milik orang lain dijawab `404`.
 
-| Method                         | Endpoint                                     | Deskripsi                                                                                                                                                                             |
-| ------------------------------ | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`                        | `/api/review/users/<username>/reputation/` | Rata-rata dan distribusi rating, jumlah ulasan, transaksi selesai, Trust Score, dan levelnya.                                                                                         |
-| `GET`                        | `/api/review/users/<username>/reviews/`    | Ulasan publik yang diterima pengguna (tanpa yang disembunyikan admin), 5 per halaman (`?page=`).                                                                                    |
-| `GET`                        | `/api/review/reviews/mine/`                | Ulasan yang kutulis (`?tab=written`, default) atau kuterima (`?tab=received`), 10 per halaman.                                                                                    |
-| `GET`                        | `/api/review/reviews/pending/`             | Transaksi selesai yang belum kuulas.                                                                                                                                                  |
-| `POST`                       | `/api/review/loans/<uuid:loan_id>/review/` | Menulis ulasan (`rating` 1–5, `comment` opsional) untuk transaksi selesai; pihak yang dinilai ditentukan server.                                                                 |
-| `GET`, `PATCH`, `DELETE` | `/api/review/reviews/<uuid:pk>/`           | Melihat, mengubah, atau menghapus ulasan milik sendiri; ulasan yang disembunyikan admin dijawab `403`.                                                                              |
-| `GET`, `POST`              | `/api/review/reports/`                     | Daftar laporanku (`?status=`, 10 per halaman) dan mengirim laporan baru (`target_type`: `item`/`user`/`loan`, `target_id`, `reason`, `description` min. 20 karakter). |
-| `GET`, `PATCH`, `DELETE` | `/api/review/reports/<uuid:pk>/`           | Detail laporan; ubah alasan/deskripsi atau batalkan hanya selama status Menunggu (selain itu `403`).                                                                                |
-| `GET`                        | `/api/review/reports/choices/`             | Pilihan alasan dan status laporan beserta labelnya.                                                                                                                                   |
+| Method | Endpoint | Deskripsi |
+| --- | --- | --- |
+| `GET` | `/api/review/users/<username>/reputation/` | Rata-rata dan distribusi rating, jumlah ulasan, transaksi selesai, Trust Score, dan levelnya. |
+| `GET` | `/api/review/users/<username>/reviews/` | Ulasan publik yang diterima pengguna (tanpa yang disembunyikan admin), 5 per halaman (`?page=`). |
+| `GET` | `/api/review/reviews/mine/` | Ulasan yang kutulis (`?tab=written`, default) atau kuterima (`?tab=received`), 10 per halaman. |
+| `GET` | `/api/review/reviews/pending/` | Transaksi selesai yang belum kuulas. |
+| `POST` | `/api/review/loans/<uuid:loan_id>/review/` | Menulis ulasan (`rating` 1–5, `comment` opsional) untuk transaksi selesai; pihak yang dinilai ditentukan server. |
+| `GET`, `PATCH`, `DELETE` | `/api/review/reviews/<uuid:pk>/` | Melihat, mengubah, atau menghapus ulasan milik sendiri; ulasan yang disembunyikan admin dijawab `403`. |
+| `GET`, `POST` | `/api/review/reports/` | Daftar laporanku (`?status=`, 10 per halaman) dan mengirim laporan baru (`target_type`: `item`/`user`/`loan`, `target_id`, `reason`, `description` min. 20 karakter). |
+| `GET`, `PATCH`, `DELETE` | `/api/review/reports/<uuid:pk>/` | Detail laporan; ubah alasan/deskripsi atau batalkan hanya selama status Menunggu (selain itu `403`). |
+| `GET` | `/api/review/reports/choices/` | Pilihan alasan dan status laporan beserta labelnya. |
 
 Validasi memakai aturan model yang sama dengan versi web: ulasan hanya untuk transaksi berstatus selesai, satu ulasan per pengguna per transaksi, satu laporan aktif per target, dan pengguna tidak bisa melaporkan dirinya atau barangnya sendiri. Galat validasi dijawab `400`.
 
@@ -164,17 +163,17 @@ Validasi memakai aturan model yang sama dengan versi web: ulasan hanya untuk tra
 
 #### Modul 1: Autentikasi & Manajemen Akun (`/api/v1/auth/`)
 
-| Method                                | Endpoint                                  | Akses                                | Deskripsi                                                                                                                                   |
-| ------------------------------------- | ----------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST`                              | `/api/v1/auth/token/`                   | Publik                               | Masuk dengan `username` dan `password`, mengembalikan DRF auth token (`Token <key>`).                                                 |
-| `POST`                              | `/api/v1/auth/register/`                | Publik (rate-limited)                | Mendaftarkan akun lokal baru, membuat `UserProfile`, dan langsung mengembalikan token.                                                    |
-| `POST`                              | `/api/v1/auth/logout/`                  | Pengguna login (`IsAuthenticated`) | Menghapus token autentikasi aktif di server (`204 No Content`).                                                                           |
-| `GET`, `HEAD`                     | `/api/v1/auth/profiles/?q=<kata>`       | Pengguna login (`IsAuthenticated`) | Mencari profil pengguna aktif non-staff berdasarkan kata kunci (mengembalikan `[]` jika `?q=` kosong, tanpa data kontak/alamat privat). |
-| `GET`, `HEAD`, `PUT`, `PATCH` | `/api/v1/auth/profiles/me/`             | Pengguna login (`IsAuthenticated`) | Mengambil dan memperbarui profil milik pengguna sendiri beserta ringkasan reputasi & Trust Score.                                           |
-| `GET`, `HEAD`                     | `/api/v1/auth/profiles/<str:username>/` | Pengguna login (`IsAuthenticated`) | Detail profil pengguna aktif non-staff berdasarkan `username` beserta ringkasan reputasi.                                                 |
-| `POST`                              | `/api/v1/auth/help-requests/`           | Tamu belum login (rate-limited)      | Mengirim permohonan bantuan login / kendala akun dengan respons netral anti-enumeration.                                                    |
-| `GET`, `POST`                     | `/api-auth/login/`                      | Publik                               | Route login sesi bawaan *Browsable API* DRF (bukan endpoint JSON untuk Flutter).                                                          |
-| `POST`                              | `/api-auth/logout/`                     | Pengguna login                       | Route logout sesi bawaan *Browsable API* DRF (bukan endpoint JSON untuk Flutter).                                                         |
+| Method | Endpoint | Akses | Deskripsi |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/auth/token/` | Publik | Masuk dengan `username` dan `password`, mengembalikan DRF auth token (`Token <key>`). |
+| `POST` | `/api/v1/auth/register/` | Publik (rate-limited) | Mendaftarkan akun lokal baru, membuat `UserProfile`, dan langsung mengembalikan token. |
+| `POST` | `/api/v1/auth/logout/` | Pengguna login (`IsAuthenticated`) | Menghapus token autentikasi aktif di server (`204 No Content`). |
+| `GET`, `HEAD` | `/api/v1/auth/profiles/?q=<kata>` | Pengguna login (`IsAuthenticated`) | Mencari profil pengguna aktif non-staff berdasarkan kata kunci (mengembalikan `[]` jika `?q=` kosong, tanpa data kontak/alamat privat). |
+| `GET`, `HEAD`, `PUT`, `PATCH` | `/api/v1/auth/profiles/me/` | Pengguna login (`IsAuthenticated`) | Mengambil dan memperbarui profil milik pengguna sendiri beserta ringkasan reputasi & Trust Score. |
+| `GET`, `HEAD` | `/api/v1/auth/profiles/<str:username>/` | Pengguna login (`IsAuthenticated`) | Detail profil pengguna aktif non-staff berdasarkan `username` beserta ringkasan reputasi. |
+| `POST` | `/api/v1/auth/help-requests/` | Tamu belum login (rate-limited) | Mengirim permohonan bantuan login / kendala akun dengan respons netral anti-enumeration. |
+| `GET`, `POST` | `/api-auth/login/` | Publik | Route login sesi bawaan *Browsable API* DRF (bukan endpoint JSON untuk Flutter). |
+| `POST` | `/api-auth/logout/` | Pengguna login | Route logout sesi bawaan *Browsable API* DRF (bukan endpoint JSON untuk Flutter). |
 
 ## Menjalankan Proyek Secara Lokal
 
