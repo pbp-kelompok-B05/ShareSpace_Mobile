@@ -26,7 +26,10 @@ void main() {
     await selectModule(AppModule.reviews);
 
     expect(find.byType(ReviewScreen), findsOneWidget);
-    expect(find.text('Modul ini sedang dikembangkan.'), findsOneWidget);
+    expect(
+      find.text('Masuk untuk melihat reputasi, ulasan, dan laporanmu.'),
+      findsOneWidget,
+    );
     expect(
       find.widgetWithText(AppBar, AppModule.reviews.title),
       findsOneWidget,
