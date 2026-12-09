@@ -28,6 +28,33 @@ class _AuthProfilePageState extends State<AuthProfilePage> {
     });
   }
 
+  static const List<String> _bulan = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'Mei',
+    'Jun',
+    'Jul',
+    'Agu',
+    'Sep',
+    'Okt',
+    'Nov',
+    'Des',
+  ];
+
+  String _formatDate(DateTime dt) {
+    final local = dt.toLocal();
+    return '${local.day} ${_bulan[local.month - 1]} ${local.year}';
+  }
+
+  String _formatDateTime(DateTime dt) {
+    final local = dt.toLocal();
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mm = local.minute.toString().padLeft(2, '0');
+    return '${_formatDate(local)}, $hh:$mm';
+  }
+
   String _getInitials(String name) {
     final parts = name.trim().split(RegExp(r'\s+'));
     if (parts.isEmpty || parts.first.isEmpty) {
@@ -132,6 +159,15 @@ class _AuthProfilePageState extends State<AuthProfilePage> {
                           color: scheme.onSurfaceVariant,
                         ),
                       ),
+                      if (profile.dateJoined != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          'Anggota sejak ${_formatDate(profile.dateJoined!)}',
+                          style: textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                       if (hasBadges) ...[
                         const SizedBox(height: 10),
                         Wrap(
@@ -190,6 +226,14 @@ class _AuthProfilePageState extends State<AuthProfilePage> {
               icon: Icons.home_outlined,
               label: 'Domisili / Alamat Kost',
               value: profile.address.isEmpty ? 'Belum diatur' : profile.address,
+            ),
+            const SizedBox(height: 10),
+            _ProfileDetailRow(
+              icon: Icons.access_time_outlined,
+              label: 'Sesi Login Terakhir',
+              value: profile.lastLogin != null
+                  ? _formatDateTime(profile.lastLogin!)
+                  : 'Baru saja',
             ),
           ],
         ),

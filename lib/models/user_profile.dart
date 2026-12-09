@@ -65,6 +65,8 @@ class UserProfile {
     required this.authProviderDisplay,
     required this.isVerified,
     required this.reputation,
+    this.dateJoined,
+    this.lastLogin,
   });
 
   final int id;
@@ -79,6 +81,8 @@ class UserProfile {
   final String authProviderDisplay;
   final bool isVerified;
   final ReputationSummary reputation;
+  final DateTime? dateJoined;
+  final DateTime? lastLogin;
 
   /// Nama tampilan utama: fallback ke username jika nama lengkap belum diisi.
   String get displayName => fullName.trim().isNotEmpty ? fullName : username;
@@ -90,6 +94,8 @@ class UserProfile {
 
   factory UserProfile.fromJson(Map<String, dynamic> json) {
     final rawRep = json['reputation'];
+    final rawJoined = json['date_joined'];
+    final rawLastLogin = json['last_login'];
     return UserProfile(
       id: (json['id'] as num?)?.toInt() ?? 0,
       username: (json['username'] as String?) ?? '',
@@ -106,6 +112,10 @@ class UserProfile {
       reputation: rawRep is Map<String, dynamic>
           ? ReputationSummary.fromJson(rawRep)
           : ReputationSummary.empty,
+      dateJoined: rawJoined is String ? DateTime.tryParse(rawJoined) : null,
+      lastLogin: rawLastLogin is String
+          ? DateTime.tryParse(rawLastLogin)
+          : null,
     );
   }
 }
@@ -121,6 +131,7 @@ class PublicUserProfile {
     required this.authProviderDisplay,
     required this.isVerified,
     this.reputation,
+    this.dateJoined,
   });
 
   final int id;
@@ -131,6 +142,7 @@ class PublicUserProfile {
   final String authProviderDisplay;
   final bool isVerified;
   final ReputationSummary? reputation;
+  final DateTime? dateJoined;
 
   String get displayName => fullName.trim().isNotEmpty ? fullName : username;
 
@@ -139,6 +151,7 @@ class PublicUserProfile {
 
   factory PublicUserProfile.fromJson(Map<String, dynamic> json) {
     final rawRep = json['reputation'];
+    final rawJoined = json['date_joined'];
     return PublicUserProfile(
       id: (json['id'] as num?)?.toInt() ?? 0,
       username: (json['username'] as String?) ?? '',
@@ -151,6 +164,7 @@ class PublicUserProfile {
       reputation: rawRep is Map<String, dynamic>
           ? ReputationSummary.fromJson(rawRep)
           : null,
+      dateJoined: rawJoined is String ? DateTime.tryParse(rawJoined) : null,
     );
   }
 }
