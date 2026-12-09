@@ -4,6 +4,7 @@ import '../data/review_models.dart';
 import 'report_detail_page.dart';
 import 'report_form_page.dart';
 import 'review_common.dart';
+import 'widgets/review_ui.dart';
 
 /// Tab "Laporan": daftar laporan milik pengguna dengan filter status.
 class ReportsTab extends StatefulWidget {
@@ -122,12 +123,20 @@ class _ReportsTabState extends State<ReportsTab> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
+      backgroundColor: Colors.transparent,
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'create-report',
         onPressed: _create,
-        icon: const Icon(Icons.flag_outlined),
-        label: const Text('Buat laporan'),
+        backgroundColor: scheme.primary,
+        foregroundColor: scheme.onPrimary,
+        shape: const StadiumBorder(),
+        icon: const Icon(Icons.add),
+        label: const Text(
+          'Buat Laporan',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
       ),
       body: FutureBuilder<void>(
         future: _future,
@@ -154,10 +163,10 @@ class _ReportsTabState extends State<ReportsTab> {
                       ])
                         Padding(
                           padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
-                            label: Text(option.label),
+                          child: _StatusFilterChip(
+                            option: option,
                             selected: (_status ?? '') == option.value,
-                            onSelected: (_) => _filter(
+                            onSelected: () => _filter(
                               option.value.isEmpty ? null : option.value,
                             ),
                           ),
@@ -165,7 +174,7 @@ class _ReportsTabState extends State<ReportsTab> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 14),
                 if (_reports.isEmpty)
                   const EmptyState(
                     icon: Icons.flag_outlined,
@@ -174,31 +183,121 @@ class _ReportsTabState extends State<ReportsTab> {
                         'atau pengguna lewat tombol di bawah.',
                   ),
                 for (final report in _reports)
-                  Card(
-                    child: ListTile(
-                      onTap: () => _open(report),
-                      title: Text(report.reasonLabel),
-                      subtitle: Text(
-                        '${report.targetType.label}: ${report.targetLabel}\n'
-                        '${formatDate(report.createdAt)}',
-                      ),
-                      isThreeLine: true,
-                      trailing: ReportStatusChip(report: report),
-                    ),
-                  ),
+                  _ReportCard(report: report, onTap: () => _open(report)),
                 if (_hasNext)
-                  Center(
-                    child: TextButton(
-                      onPressed: _loadingMore ? null : _loadMore,
-                      child: Text(
-                        _loadingMore ? 'Memuat…' : 'Muat lebih banyak',
-                      ),
-                    ),
+                  OutlinedButton(
+                    onPressed: _loadingMore ? null : _loadMore,
+                    style: reviewOutlinedStyle(context),
+                    child: Text(_loadingMore ? 'Memuat…' : 'Muat lebih banyak'),
                   ),
               ],
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+class _StatusFilterChip extends StatelessWidget {
+  const _StatusFilterChip({
+    required this.option,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final ChoiceOption option;
+  final bool selected;
+  final VoidCallback onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ChoiceChip(
+      label: Text(option.label),
+      selected: selected,
+      showCheckmark: false,
+      onSelected: (_) => onSelected(),
+      avatar: option.value.isEmpty
+          ? null
+          : Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(
+                color: selected
+                    ? scheme.onPrimary
+                    : reportStatusStyle(option.value).dot,
+                shape: BoxShape.circle,
+              ),
+            ),
+      labelStyle: TextStyle(
+        fontWeight: FontWeight.w600,
+        color: selected ? scheme.onPrimary : scheme.onSurface,
+      ),
+      selectedColor: scheme.primary,
+      backgroundColor: scheme.surface,
+      side: BorderSide(color: selected ? scheme.primary : scheme.outline),
+      shape: const StadiumBorder(),
+    );
+  }
+}
+
+class _ReportCard extends StatelessWidget {
+  const _ReportCard({required this.report, required this.onTap});
+
+  final Report report;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    return ReviewPanel(
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  report.reasonLabel,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              Text(
+                formatRelative(report.createdAt),
+                style: TextStyle(color: muted, fontSize: 12),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${report.targetType.label}: ${report.targetLabel}',
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            report.description,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: muted, height: 1.4),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              StatusPill.report(report.status, report.statusLabel),
+              const Spacer(),
+              Text(
+                shortId(report.id),
+                style: TextStyle(color: muted, fontSize: 12),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

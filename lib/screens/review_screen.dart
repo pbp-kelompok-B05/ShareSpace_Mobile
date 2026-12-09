@@ -44,15 +44,9 @@ class _ReviewScreenState extends State<ReviewScreen> {
       length: 3,
       child: Column(
         children: [
-          Material(
-            color: Theme.of(context).colorScheme.surface,
-            child: const TabBar(
-              tabs: [
-                Tab(icon: Icon(Icons.verified_user_outlined), text: 'Reputasi'),
-                Tab(icon: Icon(Icons.rate_review_outlined), text: 'Ulasan'),
-                Tab(icon: Icon(Icons.flag_outlined), text: 'Laporan'),
-              ],
-            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: const _PillTabBar(),
           ),
           Expanded(
             child: TabBarView(
@@ -67,6 +61,40 @@ class _ReviewScreenState extends State<ReviewScreen> {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PillTabBar extends StatelessWidget {
+  const _PillTabBar();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: scheme.outline),
+      ),
+      child: TabBar(
+        indicatorSize: TabBarIndicatorSize.tab,
+        dividerColor: Colors.transparent,
+        indicator: BoxDecoration(
+          color: scheme.primary,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        labelColor: scheme.onPrimary,
+        unselectedLabelColor: scheme.onSurfaceVariant,
+        labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+        splashBorderRadius: BorderRadius.circular(10),
+        tabs: const [
+          Tab(height: 40, text: 'Reputasi'),
+          Tab(height: 40, text: 'Ulasan'),
+          Tab(height: 40, text: 'Laporan'),
         ],
       ),
     );

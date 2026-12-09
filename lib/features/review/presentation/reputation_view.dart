@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/review_models.dart';
 import 'review_common.dart';
 import 'widgets/reputation_card.dart';
-import 'widgets/star_rating.dart';
+import 'widgets/review_ui.dart';
 
 /// Reputasi seorang pengguna beserta ulasan publik yang ia terima.
 ///
@@ -100,18 +100,42 @@ class _ReputationViewState extends State<ReputationView> {
         if (snapshot.hasError) {
           return ErrorRetry(error: snapshot.error, onRetry: _refresh);
         }
+        final reputation = snapshot.data!;
+        final average = reputation.averageRating;
         return RefreshIndicator(
           onRefresh: _refresh,
           child: ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
             physics: const AlwaysScrollableScrollPhysics(),
             children: [
               ?widget.header,
-              ReputationCard(reputation: snapshot.data!),
-              const SizedBox(height: 16),
-              Text(
-                'Ulasan yang diterima',
-                style: Theme.of(context).textTheme.titleMedium,
+              ReputationCard(reputation: reputation),
+              if (reputation.reviewCount > 0)
+                RatingDistributionCard(reputation: reputation),
+              SectionHeading(
+                eyebrow: 'Rekam jejak',
+                title: 'Ulasan Komunitas (${reputation.reviewCount})',
+                trailing: average == null
+                    ? null
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.star_rounded,
+                            size: 16,
+                            color: ReviewColors.star,
+                          ),
+                          const SizedBox(width: 2),
+                          Text(
+                            '${average.toStringAsFixed(1)} Rata-rata',
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.primary,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
               ),
               if (_reviews.isEmpty)
                 const EmptyState(
@@ -119,49 +143,22 @@ class _ReputationViewState extends State<ReputationView> {
                   message: 'Belum ada ulasan untuk pengguna ini.',
                 ),
               for (final review in _reviews)
-                _ReceivedReviewTile(review: review),
+                CommunityReviewCard(
+                  name: review.reviewer,
+                  rating: review.rating,
+                  comment: review.comment,
+                  time: formatRelative(review.createdAt),
+                ),
               if (_hasNext)
-                Center(
-                  child: TextButton(
-                    onPressed: _loadingMore ? null : _loadMore,
-                    child: Text(_loadingMore ? 'Memuat…' : 'Muat lebih banyak'),
-                  ),
+                OutlinedButton(
+                  onPressed: _loadingMore ? null : _loadMore,
+                  style: reviewOutlinedStyle(context),
+                  child: Text(_loadingMore ? 'Memuat…' : 'Muat lebih banyak'),
                 ),
             ],
           ),
         );
       },
-    );
-  }
-}
-
-class _ReceivedReviewTile extends StatelessWidget {
-  const _ReceivedReviewTile({required this.review});
-
-  final ReceivedReview review;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: CircleAvatar(
-        child: Text(review.reviewer.characters.first.toUpperCase()),
-      ),
-      title: Row(
-        children: [
-          Flexible(
-            child: Text(review.reviewer, overflow: TextOverflow.ellipsis),
-          ),
-          const SizedBox(width: 8),
-          StarRating(rating: review.rating, size: 14),
-        ],
-      ),
-      subtitle: Text(
-        [
-          if (review.comment.isNotEmpty) review.comment,
-          formatDate(review.createdAt),
-        ].join('\n'),
-      ),
     );
   }
 }
@@ -228,14 +225,14 @@ class _UserLookupFieldState extends State<UserLookupField> {
         controller: _controller,
         textInputAction: TextInputAction.search,
         onSubmitted: (_) => _open(),
-        decoration: InputDecoration(
-          labelText: 'Cek reputasi pengguna lain',
-          hintText: 'Username',
-          border: const OutlineInputBorder(),
+        decoration: reviewInputDecoration(
+          context,
+          hintText: 'Cari reputasi pengguna…',
+          prefixIcon: const Icon(Icons.search),
           suffixIcon: IconButton(
             tooltip: 'Cek reputasi',
             onPressed: _open,
-            icon: const Icon(Icons.search),
+            icon: const Icon(Icons.arrow_forward),
           ),
         ),
       ),
