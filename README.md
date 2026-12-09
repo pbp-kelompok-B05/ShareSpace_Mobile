@@ -241,7 +241,6 @@ flutter run --dart-define=API_BASE_URL=https://maximus-quinn-sharespace.pws.cs.u
 - [Situs ShareSpace Web di PWS](https://maximus-quinn-sharespace.pws.cs.ui.ac.id/)
 - **Desain Figma mobile:** menyusul.
 - **APK (GitHub Release):** [unduh APK terbaru](https://github.com/pbp-kelompok-B05/ShareSpace_Mobile/releases/latest/download/sharespace.apk) · [semua rilis](https://github.com/pbp-kelompok-B05/ShareSpace_Mobile/releases). APK dibangun otomatis oleh GitHub Actions (`.github/workflows/main.yaml`) setiap ada push ke `main`, dengan `API_BASE_URL` mengarah ke PWS.
-- **APK (Bitrise):** menyusul.
 
 ## Penggunaan AI
 
