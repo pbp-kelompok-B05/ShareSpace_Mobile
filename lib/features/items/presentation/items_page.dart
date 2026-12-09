@@ -23,6 +23,7 @@ class ItemsPage extends StatefulWidget {
     this.service,
     this.cache,
     this.currentUserId,
+    this.currentUsername,
     this.isStaff = false,
     this.onLoginTap,
   });
@@ -36,6 +37,10 @@ class ItemsPage extends StatefulWidget {
   /// ID pengguna yang sedang login, diteruskan ke halaman detail untuk
   /// menyembunyikan aksi edit/hapus bagi non-pemilik.
   final int? currentUserId;
+
+  /// Username pengguna yang sedang login, cadangan pengecekan pemilik saat
+  /// [currentUserId] belum tersedia.
+  final String? currentUsername;
 
   /// True bila pengguna yang login berstatus admin/staff.
   final bool isStaff;
@@ -62,6 +67,19 @@ class _ItemsPageState extends State<ItemsPage> {
   void initState() {
     super.initState();
     _fetch(_filter);
+  }
+
+  @override
+  void didUpdateWidget(covariant ItemsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final authChanged = oldWidget.currentUserId != widget.currentUserId ||
+        oldWidget.currentUsername != widget.currentUsername;
+    if (authChanged) {
+      _cache.clear();
+      if (_scope == ItemsScope.mine) {
+        _fetch(_filter);
+      }
+    }
   }
 
   @override
@@ -151,6 +169,7 @@ class _ItemsPageState extends State<ItemsPage> {
           onUpdated: _onUpdated,
           onDeleted: _onDeleted,
           currentUserId: widget.currentUserId,
+          currentUsername: widget.currentUsername,
           isStaff: widget.isStaff,
         ),
       ),
