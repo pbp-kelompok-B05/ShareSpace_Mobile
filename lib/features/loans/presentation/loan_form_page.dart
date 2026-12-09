@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../data/loan_service.dart';
+import 'loan_recaptcha.dart' if (dart.library.js_interop) 'loan_recaptcha_web.dart';
 
 class LoanFormPage extends StatefulWidget {
   const LoanFormPage({
@@ -26,6 +28,9 @@ class _LoanFormPageState extends State<LoanFormPage> {
   DateTimeRange? _dates;
   bool _saving = false;
   String? _error;
+  String? _recaptchaToken;
+  bool _verifying = false;
+  Timer? _recaptchaTimer;
 
   @override
   void initState() {
@@ -36,6 +41,7 @@ class _LoanFormPageState extends State<LoanFormPage> {
 
   @override
   void dispose() {
+    _recaptchaTimer?.cancel();
     _notesController.dispose();
     super.dispose();
   }
@@ -103,6 +109,70 @@ class _LoanFormPageState extends State<LoanFormPage> {
     }
   }
 
+  // Membuka verifikasi Google reCAPTCHA.
+  Future<void> _verifyRecaptcha() async {
+    if (_verifying || _saving) return;
+
+    _recaptchaTimer?.cancel();
+
+    setState(() {
+      _verifying = true;
+      _recaptchaToken = null;
+      _error = null;
+    });
+
+    try {
+      // Buka WebView atau popup sesuai platform.
+      final token = await openLoanRecaptcha(context);
+
+      if (!mounted) return;
+
+      // Pengguna membatalkan verifikasi.
+      if (token == null || token.isEmpty) {
+        return;
+      }
+
+      // Simpan token yang berhasil diperoleh.
+      setState(() {
+        _recaptchaToken = token;
+      });
+
+      // Hapus token setelah 110 detik.
+      _recaptchaTimer = Timer(
+        const Duration(seconds: 110),
+        _expireRecaptcha,
+      );
+    } on TimeoutException {
+      if (!mounted) return;
+
+      setState(() {
+        _error = 'Waktu verifikasi habis. Silakan coba lagi.';
+      });
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        _error = 'Verifikasi gagal. Periksa koneksi dan izin popup.';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _verifying = false;
+        });
+      }
+    }
+  }
+
+  // Menghapus token yang sudah kedaluwarsa.
+  void _expireRecaptcha() {
+    if (!mounted) return;
+
+    setState(() {
+      _recaptchaToken = null;
+      _error = 'Verifikasi kedaluwarsa. Silakan verifikasi kembali.';
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final dates = _dates;
@@ -141,6 +211,7 @@ class _LoanFormPageState extends State<LoanFormPage> {
               ),
             ),
             const SizedBox(height: 16),
+            if (!isEditing) _buildRecaptcha(), // Hanya jika membuat pengajuan baru
             FilledButton(
               onPressed: isEditing && !_saving ? _saveChanges : null, 
               child: Text(isEditing ? 'Simpan perubahan' : 'Kirim pengajuan'),
@@ -156,4 +227,32 @@ class _LoanFormPageState extends State<LoanFormPage> {
       )
     );
   }
-}
+
+  // Tampilan tombol dan status reCAPTCHA.
+  Widget _buildRecaptcha() {
+    if (_verifying) {
+      return const Center(
+        child: CircularProgressIndicator(),
+      );
+    }
+
+    if (_recaptchaToken != null) {
+      return const Row(
+        children: [
+          Icon(
+            Icons.check_circle,
+            color: Colors.green,
+          ),
+          SizedBox(width: 8),
+          Text('Verifikasi berhasil'),
+        ],
+      );
+    }
+
+    return OutlinedButton.icon(
+      onPressed: _saving ? null : _verifyRecaptcha,
+      icon: const Icon(Icons.verified_user_outlined),
+      label: const Text('Verifikasi reCAPTCHA'),
+    );
+  }
+  }
