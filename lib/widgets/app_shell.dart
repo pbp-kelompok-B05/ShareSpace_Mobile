@@ -11,6 +11,7 @@ import '../screens/review_screen.dart';
 import '../services/auth_state.dart';
 import '../widgets/auth_guard.dart';
 import 'app_drawer.dart';
+import 'sharespace_logo.dart';
 
 /// Kerangka aplikasi: AppBar + drawer + halaman modul terpilih.
 class AppShell extends StatefulWidget {
@@ -76,7 +77,16 @@ class _AppShellState extends State<AppShell> {
     final auth = context.watch<AuthState>();
     return Scaffold(
       appBar: AppBar(
-        title: Text(_selected.title),
+        titleSpacing: 0,
+        title: Row(
+          children: [
+            const ShareSpaceLogo(size: 30),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text(_selected.title, overflow: TextOverflow.ellipsis),
+            ),
+          ],
+        ),
         actions: [
           if (auth.isLoggedIn)
             IconButton(
