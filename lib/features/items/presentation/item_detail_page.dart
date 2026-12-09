@@ -44,6 +44,7 @@ class ItemDetailPage extends StatefulWidget {
     this.onDeleted,
     this.currentUserId,
     this.currentUsername,
+    this.isAuthenticated = true,
     this.isStaff = false,
   });
 
@@ -67,6 +68,11 @@ class ItemDetailPage extends StatefulWidget {
   /// Username pengguna yang sedang login; dipakai sebagai cadangan pengecekan
   /// pemilik saat [currentUserId] belum tersedia.
   final String? currentUsername;
+
+  /// False bila pengguna dipastikan belum login (tamu); tombol edit/hapus
+  /// disembunyikan. Default true agar halaman tetap kompatibel saat status
+  /// sesi belum disuntikkan dan server yang memutuskan (401/403).
+  final bool isAuthenticated;
 
   /// True bila pengguna yang login adalah admin/staff.
   final bool isStaff;
@@ -112,9 +118,11 @@ class _ItemDetailPageState extends State<ItemDetailPage> {
 
   bool get _notFound => _error?.statusCode == 404;
 
-  /// Hanya pemilik atau staff yang melihat tombol edit/hapus. Jika info user
-  /// belum disuntikkan, tombol tetap tampil dan server yang memutuskan (401/403).
+  /// Hanya pemilik atau staff yang sudah login yang melihat tombol edit/hapus.
+  /// Jika status sesi belum disuntikkan, tombol tetap tampil dan server yang
+  /// memutuskan (401/403).
   bool get _canManage {
+    if (!widget.isAuthenticated) return false;
     if (widget.isStaff) return true;
     final userId = widget.currentUserId;
     if (userId != null) return _item.owner.id == userId;

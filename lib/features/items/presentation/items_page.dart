@@ -24,6 +24,7 @@ class ItemsPage extends StatefulWidget {
     this.cache,
     this.currentUserId,
     this.currentUsername,
+    this.isAuthenticated = true,
     this.isStaff = false,
     this.onLoginTap,
   });
@@ -41,6 +42,10 @@ class ItemsPage extends StatefulWidget {
   /// Username pengguna yang sedang login, cadangan pengecekan pemilik saat
   /// [currentUserId] belum tersedia.
   final String? currentUsername;
+
+  /// False bila pengguna dipastikan belum login (tamu). Default true bila
+  /// status autentikasi belum disuntikkan.
+  final bool isAuthenticated;
 
   /// True bila pengguna yang login berstatus admin/staff.
   final bool isStaff;
@@ -72,7 +77,8 @@ class _ItemsPageState extends State<ItemsPage> {
   @override
   void didUpdateWidget(covariant ItemsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final authChanged = oldWidget.currentUserId != widget.currentUserId ||
+    final authChanged = oldWidget.isAuthenticated != widget.isAuthenticated ||
+        oldWidget.currentUserId != widget.currentUserId ||
         oldWidget.currentUsername != widget.currentUsername;
     if (authChanged) {
       _cache.clear();
@@ -170,6 +176,7 @@ class _ItemsPageState extends State<ItemsPage> {
           onDeleted: _onDeleted,
           currentUserId: widget.currentUserId,
           currentUsername: widget.currentUsername,
+          isAuthenticated: widget.isAuthenticated,
           isStaff: widget.isStaff,
         ),
       ),
@@ -290,8 +297,19 @@ class _ItemsPageState extends State<ItemsPage> {
   }
 
   /// Buka form tambah barang; sisipkan langsung bila tanpa filter, lalu
-  /// sinkronkan dengan server.
+  /// sinkronkan dengan server. Tamu yang belum login diarahkan ke halaman login.
   Future<void> _addItem() async {
+    if (!widget.isAuthenticated && widget.onLoginTap != null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Masuk terlebih dahulu untuk menambahkan barang.'),
+          ),
+        );
+      widget.onLoginTap!();
+      return;
+    }
     final saved = await Navigator.of(context).push<Item>(
       MaterialPageRoute(builder: (_) => ItemFormPage(service: _service)),
     );
