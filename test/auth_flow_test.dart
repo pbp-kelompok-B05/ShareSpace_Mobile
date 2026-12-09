@@ -162,6 +162,7 @@ void main() {
         ),
       );
 
+      await tester.ensureVisible(find.text('Belum punya akun? Daftar'));
       await tester.tap(find.text('Belum punya akun? Daftar'));
       await tester.pumpAndSettle();
       expect(find.byType(RegisterScreen), findsOneWidget);

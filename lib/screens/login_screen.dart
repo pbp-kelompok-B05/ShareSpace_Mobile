@@ -238,7 +238,13 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                       onPressed: _isSubmitting ? null : _submitGoogle,
-                      icon: const Icon(Icons.g_mobiledata, size: 26),
+                      icon: Image.asset(
+                        'assets/images/google.png',
+                        width: 20,
+                        height: 20,
+                        errorBuilder: (_, _, _) =>
+                            const Icon(Icons.g_mobiledata, size: 24),
+                      ),
                       label: const Text('Masuk dengan Google'),
                     ),
                     const SizedBox(height: 12),
