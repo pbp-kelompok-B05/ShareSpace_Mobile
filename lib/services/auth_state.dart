@@ -32,6 +32,15 @@ class AuthState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> loginWithGoogle(String idToken) async {
+    final result = await _apiClient.loginWithGoogle(idToken);
+    _token = result.token;
+    _username = result.username.isNotEmpty ? result.username : null;
+    _cachedProfile = null;
+    _profileError = null;
+    notifyListeners();
+  }
+
   Future<void> register({
     required String username,
     required String email,
@@ -94,6 +103,26 @@ class AuthState extends ChangeNotifier {
     _username = profile.username;
     _profileError = null;
     notifyListeners();
+  }
+
+  /// Menonaktifkan akun pengguna saat ini lalu membersihkan sesi lokal.
+  Future<String> deactivateAccount() async {
+    final current = _token;
+    if (current == null) {
+      throw const AuthApiException(
+        401,
+        'Sesi tidak valid. Silakan masuk kembali.',
+      );
+    }
+
+    final detail = await _apiClient.deactivateAccount(token: current);
+    _token = null;
+    _username = null;
+    _cachedProfile = null;
+    _isLoadingProfile = false;
+    _profileError = null;
+    notifyListeners();
+    return detail;
   }
 
   Future<void> logout() async {

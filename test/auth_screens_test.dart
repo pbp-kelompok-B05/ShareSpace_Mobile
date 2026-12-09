@@ -348,4 +348,63 @@ void main() {
       expect(find.text('Permohonan Bantuan Diterima'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'AuthProfilePage konfirmasi Nonaktifkan akun memanggil POST /deactivate/ dan logout',
+    (WidgetTester tester) async {
+      var deactivatedCalled = false;
+      final mockClient = MockClient((request) async {
+        if (request.url.path == '/api/v1/auth/profiles/me/') {
+          return http.Response(jsonEncode(_sampleProfileJson()), 200);
+        }
+        if (request.url.path == '/api/v1/auth/deactivate/' &&
+            request.method == 'POST') {
+          expect(request.headers['Authorization'], 'Token token-aktif');
+          deactivatedCalled = true;
+          return http.Response(
+            jsonEncode({'detail': 'Akun Anda telah berhasil dinonaktifkan.'}),
+            200,
+          );
+        }
+        return http.Response('Not Found', 404);
+      });
+
+      final apiClient = AuthApiClient(
+        client: mockClient,
+        baseUrl: 'http://localhost:8000',
+      );
+      final authState = AuthState(
+        apiClient,
+        initialToken: 'token-aktif',
+        initialUsername: 'nama.pengguna',
+      );
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            Provider<AuthApiClient>.value(value: apiClient),
+            ChangeNotifierProvider<AuthState>.value(value: authState),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light,
+            home: const AuthProfilePage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Nonaktifkan akun'));
+      await tester.tap(find.text('Nonaktifkan akun'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Nonaktifkan akun?'), findsOneWidget);
+      await tester.tap(find.text('Ya, Nonaktifkan'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(deactivatedCalled, isTrue);
+      expect(authState.isLoggedIn, isFalse);
+      expect(authState.cachedProfile, isNull);
+    },
+  );
 }
