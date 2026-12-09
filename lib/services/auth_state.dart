@@ -32,6 +32,15 @@ class AuthState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> loginWithGoogle(String idToken) async {
+    final result = await _apiClient.loginWithGoogle(idToken);
+    _token = result.token;
+    _username = result.username.isNotEmpty ? result.username : null;
+    _cachedProfile = null;
+    _profileError = null;
+    notifyListeners();
+  }
+
   Future<void> register({
     required String username,
     required String email,

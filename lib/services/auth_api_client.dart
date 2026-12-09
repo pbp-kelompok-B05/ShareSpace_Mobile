@@ -84,6 +84,30 @@ class AuthApiClient {
     return token;
   }
 
+  Future<({String token, String username})> loginWithGoogle(
+    String credential,
+  ) async {
+    final response = await _send(
+      () => _client.post(
+        _uri(ApiConfig.authGooglePath),
+        headers: const {
+          'Accept': 'application/json',
+          'Content-Type': 'application/json; charset=UTF-8',
+        },
+        body: jsonEncode({'credential': credential.trim()}),
+      ),
+    );
+    _ensureSuccess(response);
+    final decoded =
+        jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    final token = decoded['token'];
+    final username = decoded['username'];
+    if (token is! String || token.isEmpty) {
+      throw const AuthApiException(500, 'Token autentikasi tidak ditemukan.');
+    }
+    return (token: token, username: username is String ? username : '');
+  }
+
   Future<void> logout({required String token}) async {
     final response = await _send(
       () => _client.post(

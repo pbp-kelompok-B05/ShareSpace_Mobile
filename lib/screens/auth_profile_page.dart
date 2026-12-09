@@ -191,14 +191,6 @@ class _AuthProfilePageState extends State<AuthProfilePage> {
               label: 'Domisili / Alamat Kost',
               value: profile.address.isEmpty ? 'Belum diatur' : profile.address,
             ),
-            if (profile.profilePictureUrl.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              _ProfileDetailRow(
-                icon: Icons.link_outlined,
-                label: 'URL Foto Profil',
-                value: profile.profilePictureUrl,
-              ),
-            ],
           ],
         ),
       ),

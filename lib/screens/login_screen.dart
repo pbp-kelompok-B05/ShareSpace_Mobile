@@ -3,14 +3,18 @@ import 'package:provider/provider.dart';
 
 import '../services/auth_api_client.dart';
 import '../services/auth_state.dart';
+import '../services/google_oauth_service.dart';
 import 'auth_help_form.dart';
 import 'register_screen.dart';
 
 /// Halaman masuk akun ShareSpace menggunakan DRF TokenAuthentication.
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key, this.showAppBar = true});
+  const LoginScreen({super.key, this.showAppBar = true, this.onGoogleSignIn});
 
   final bool showAppBar;
+
+  /// Callback opsional untuk mengambil Google ID Token (memudahkan unit/widget test).
+  final Future<String?> Function()? onGoogleSignIn;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -40,6 +44,42 @@ class _LoginScreenState extends State<LoginScreen> {
           ..hideCurrentSnackBar()
           ..showSnackBar(
             const SnackBar(content: Text('Berhasil masuk ke akun ShareSpace.')),
+          );
+      }
+    } on AuthApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _submitGoogle() async {
+    setState(() {
+      _isSubmitting = true;
+    });
+
+    try {
+      final tokenProvider =
+          widget.onGoogleSignIn ?? GoogleOAuthService.requestIdToken;
+      final idToken = await tokenProvider();
+      if (idToken == null || !mounted) return;
+
+      await context.read<AuthState>().loginWithGoogle(idToken);
+      if (!mounted) return;
+      if (widget.showAppBar && Navigator.canPop(context)) {
+        Navigator.pop(context, true);
+      } else {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(content: Text('Berhasil masuk dengan Google.')),
           );
       }
     } on AuthApiException catch (e) {
@@ -171,6 +211,35 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                             )
                           : const Text('Masuk'),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        const Expanded(child: Divider()),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Text(
+                            'atau',
+                            style: textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        const Expanded(child: Divider()),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                        side: BorderSide(color: scheme.outline),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(9),
+                        ),
+                      ),
+                      onPressed: _isSubmitting ? null : _submitGoogle,
+                      icon: const Icon(Icons.g_mobiledata, size: 26),
+                      label: const Text('Masuk dengan Google'),
                     ),
                     const SizedBox(height: 12),
                     TextButton(

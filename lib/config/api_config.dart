@@ -24,9 +24,16 @@ class ApiConfig {
   /// Batas waktu tiap request ke web service.
   static const Duration timeout = Duration(seconds: 15);
 
+  /// Web Client ID Google OAuth (sama dengan `GOOGLE_CLIENT_ID` di backend PWS).
+  /// Isi saat build: `--dart-define=GOOGLE_CLIENT_ID=<web-client-id>`
+  static const String googleClientId = String.fromEnvironment(
+    'GOOGLE_CLIENT_ID',
+  );
+
   /// Endpoint Modul 1 (app `authentication` di Django).
   static const String authTokenPath = '/api/v1/auth/token/';
   static const String authRegisterPath = '/api/v1/auth/register/';
+  static const String authGooglePath = '/api/v1/auth/google/';
   static const String authLogoutPath = '/api/v1/auth/logout/';
   static const String authProfilesPath = '/api/v1/auth/profiles/';
   static const String authProfileMePath = '/api/v1/auth/profiles/me/';

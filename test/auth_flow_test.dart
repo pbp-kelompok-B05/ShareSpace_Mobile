@@ -316,5 +316,51 @@ void main() {
         ),
       );
     });
+
+    testWidgets(
+      'LoginScreen tombol Masuk dengan Google menukar ID token ke DRF token',
+      (tester) async {
+        final mockClient = MockClient((request) async {
+          expect(request.url.path, '/api/v1/auth/google/');
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(body['credential'], 'google-id-token-123');
+          return http.Response(
+            jsonEncode({
+              'token': 'drf-google-token',
+              'username': 'pengguna.google',
+              'email': 'pengguna@example.com',
+            }),
+            200,
+          );
+        });
+        final apiClient = AuthApiClient(
+          client: mockClient,
+          baseUrl: 'http://localhost:8000',
+        );
+        final authState = AuthState(apiClient);
+
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              Provider<AuthApiClient>.value(value: apiClient),
+              ChangeNotifierProvider<AuthState>.value(value: authState),
+            ],
+            child: MaterialApp(
+              home: LoginScreen(
+                onGoogleSignIn: () async => 'google-id-token-123',
+              ),
+            ),
+          ),
+        );
+
+        await tester.ensureVisible(find.text('Masuk dengan Google'));
+        await tester.tap(find.text('Masuk dengan Google'));
+        await tester.pumpAndSettle();
+
+        expect(authState.isLoggedIn, isTrue);
+        expect(authState.token, 'drf-google-token');
+        expect(authState.username, 'pengguna.google');
+      },
+    );
   });
 }
