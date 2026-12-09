@@ -46,6 +46,7 @@ class _AppShellState extends State<AppShell> {
           : const LoginScreen(showAppBar: false),
     AppModule.items => ItemsPage(
       service: _itemService,
+      isAuthenticated: auth.isLoggedIn,
       currentUserId: auth.cachedProfile?.id,
       currentUsername: auth.username,
       onLoginTap: () => setState(() => _selected = AppModule.auth),

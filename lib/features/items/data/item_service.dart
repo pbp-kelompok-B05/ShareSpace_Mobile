@@ -20,8 +20,8 @@ class ApiException implements Exception {
   final String message;
   final int? statusCode;
 
-  /// Server menolak karena user belum login (403 anonim dari DRF
-  /// SessionAuthentication). Berbeda dari 403 karena bukan pemilik.
+  /// Server menolak karena user belum login (401 TokenAuthentication atau
+  /// 403 anonim SessionAuthentication). Berbeda dari 403 karena bukan pemilik.
   final bool loginRequired;
 
   @override
@@ -107,9 +107,9 @@ class ItemService {
   final String _baseUrl;
   final Duration _timeout;
 
-  /// Header autentikasi (cookie sesi dan `X-CSRFToken`) untuk request tulis
-  /// dan request baca yang butuh login. Disuntikkan dari luar agar cara login
-  /// bisa diganti tanpa mengubah service.
+  /// Header autentikasi (mis. `Authorization: Token <key>`, atau cookie sesi
+  /// dan `X-CSRFToken`) untuk request tulis dan request baca yang butuh login.
+  /// Disuntikkan dari luar agar cara login bisa diganti tanpa mengubah service.
   final Future<Map<String, String>> Function()? authHeaders;
 
   Uri get _collectionUri => Uri.parse('$_baseUrl${ApiConfig.itemsPath}');
