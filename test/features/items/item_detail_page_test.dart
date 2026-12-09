@@ -261,6 +261,7 @@ void main() {
     Widget detailFor({
       int? currentUserId,
       String? currentUsername,
+      bool isAuthenticated = true,
       bool isStaff = false,
     }) {
       // sampleItemJson memakai owner id = 7 (budi).
@@ -271,6 +272,7 @@ void main() {
           service: _service((_) async => _json(sampleItemJson(id: 1))),
           currentUserId: currentUserId,
           currentUsername: currentUsername,
+          isAuthenticated: isAuthenticated,
           isStaff: isStaff,
         ),
       );
@@ -318,6 +320,15 @@ void main() {
 
       expect(find.byTooltip('Edit barang'), findsOneWidget);
       expect(find.byTooltip('Hapus barang'), findsOneWidget);
+    });
+
+    testWidgets('tamu belum login tidak melihat tombol edit dan hapus',
+        (tester) async {
+      await tester.pumpWidget(detailFor(isAuthenticated: false));
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('Edit barang'), findsNothing);
+      expect(find.byTooltip('Hapus barang'), findsNothing);
     });
 
     testWidgets('tanpa info user tombol tetap tampil (server yang putuskan)',

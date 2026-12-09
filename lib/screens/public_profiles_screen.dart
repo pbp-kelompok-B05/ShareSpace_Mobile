@@ -395,6 +395,26 @@ class _PublicProfileDetailScreenState extends State<PublicProfileDetailScreen> {
     );
   }
 
+  static const List<String> _bulan = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'Mei',
+    'Jun',
+    'Jul',
+    'Agu',
+    'Sep',
+    'Okt',
+    'Nov',
+    'Des',
+  ];
+
+  String _formatDate(DateTime dt) {
+    final local = dt.toLocal();
+    return '${local.day} ${_bulan[local.month - 1]} ${local.year}';
+  }
+
   Widget _buildContent(
     BuildContext context,
     PublicUserProfile profile,
@@ -450,7 +470,9 @@ class _PublicProfileDetailScreenState extends State<PublicProfileDetailScreen> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  '@${profile.username}',
+                                  profile.dateJoined != null
+                                      ? '@${profile.username} • Anggota sejak ${_formatDate(profile.dateJoined!)}'
+                                      : '@${profile.username}',
                                   style: textTheme.bodyMedium?.copyWith(
                                     color: scheme.onSurfaceVariant,
                                   ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models/user_profile.dart';
+import '../services/auth_api_client.dart';
 import '../services/auth_state.dart';
 import 'auth_profile_form.dart';
 import 'public_profiles_screen.dart';
@@ -26,6 +27,33 @@ class _AuthProfilePageState extends State<AuthProfilePage> {
         context.read<AuthState>().loadMyProfile();
       }
     });
+  }
+
+  static const List<String> _bulan = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'Mei',
+    'Jun',
+    'Jul',
+    'Agu',
+    'Sep',
+    'Okt',
+    'Nov',
+    'Des',
+  ];
+
+  String _formatDate(DateTime dt) {
+    final local = dt.toLocal();
+    return '${local.day} ${_bulan[local.month - 1]} ${local.year}';
+  }
+
+  String _formatDateTime(DateTime dt) {
+    final local = dt.toLocal();
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mm = local.minute.toString().padLeft(2, '0');
+    return '${_formatDate(local)}, $hh:$mm';
   }
 
   String _getInitials(String name) {
@@ -59,6 +87,49 @@ class _AuthProfilePageState extends State<AuthProfilePage> {
         builder: (context) => const PublicProfilesScreen(),
       ),
     );
+  }
+
+  Future<void> _confirmDeactivateAccount(UserProfile profile) async {
+    final scheme = Theme.of(context).colorScheme;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Nonaktifkan akun?'),
+        content: Text(
+          'Akun @${profile.username} akan dinonaktifkan dan Anda akan keluar dari sesi ini. '
+          'Untuk mengaktifkan kembali akun, Anda dapat menghubungi admin melalui Bantuan Kendala Login.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: scheme.error,
+              foregroundColor: scheme.onError,
+            ),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Ya, Nonaktifkan'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    try {
+      final detail = await context.read<AuthState>().deactivateAccount();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(detail)));
+    } on AuthApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(e.message)));
+    }
   }
 
   Widget _buildAvatar(
@@ -132,6 +203,15 @@ class _AuthProfilePageState extends State<AuthProfilePage> {
                           color: scheme.onSurfaceVariant,
                         ),
                       ),
+                      if (profile.dateJoined != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          'Anggota sejak ${_formatDate(profile.dateJoined!)}',
+                          style: textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                       if (hasBadges) ...[
                         const SizedBox(height: 10),
                         Wrap(
@@ -191,14 +271,14 @@ class _AuthProfilePageState extends State<AuthProfilePage> {
               label: 'Domisili / Alamat Kost',
               value: profile.address.isEmpty ? 'Belum diatur' : profile.address,
             ),
-            if (profile.profilePictureUrl.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              _ProfileDetailRow(
-                icon: Icons.link_outlined,
-                label: 'URL Foto Profil',
-                value: profile.profilePictureUrl,
-              ),
-            ],
+            const SizedBox(height: 10),
+            _ProfileDetailRow(
+              icon: Icons.access_time_outlined,
+              label: 'Sesi Login Terakhir',
+              value: profile.lastLogin != null
+                  ? _formatDateTime(profile.lastLogin!)
+                  : 'Baru saja',
+            ),
           ],
         ),
       ),
@@ -415,6 +495,20 @@ class _AuthProfilePageState extends State<AuthProfilePage> {
           onPressed: _openDirectory,
           icon: const Icon(Icons.person_search_outlined),
           label: const Text('Cari Pengguna ShareSpace'),
+        ),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            foregroundColor: scheme.error,
+            side: BorderSide(color: scheme.error),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(9),
+            ),
+          ),
+          onPressed: () => _confirmDeactivateAccount(profile),
+          icon: const Icon(Icons.person_off_outlined),
+          label: const Text('Nonaktifkan akun'),
         ),
       ],
     );

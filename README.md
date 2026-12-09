@@ -168,7 +168,9 @@ Validasi memakai aturan model yang sama dengan versi web: ulasan hanya untuk tra
 | --- | --- | --- | --- |
 | `POST` | `/api/v1/auth/token/` | Publik | Masuk dengan `username` dan `password`, mengembalikan DRF auth token (`Token <key>`). |
 | `POST` | `/api/v1/auth/register/` | Publik (rate-limited) | Mendaftarkan akun lokal baru, membuat `UserProfile`, dan langsung mengembalikan token. |
+| `POST` | `/api/v1/auth/google/` | Publik (rate-limited) | Menukar Google ID Token (`credential`) menjadi DRF auth token melalui `GoogleAuthBackend`. |
 | `POST` | `/api/v1/auth/logout/` | Pengguna login (`IsAuthenticated`) | Menghapus token autentikasi aktif di server (`204 No Content`). |
+| `POST` | `/api/v1/auth/deactivate/` | Pengguna login (`IsAuthenticated`) | Menonaktifkan akun pengguna (`is_active = False`) dan menghapus token aktif (`204 No Content`). |
 | `GET`, `HEAD` | `/api/v1/auth/profiles/?q=<kata>` | Pengguna login (`IsAuthenticated`) | Mencari profil pengguna aktif non-staff berdasarkan kata kunci (mengembalikan `[]` jika `?q=` kosong, tanpa data kontak/alamat privat). |
 | `GET`, `HEAD`, `PUT`, `PATCH` | `/api/v1/auth/profiles/me/` | Pengguna login (`IsAuthenticated`) | Mengambil dan memperbarui profil milik pengguna sendiri beserta ringkasan reputasi & Trust Score. |
 | `GET`, `HEAD` | `/api/v1/auth/profiles/<str:username>/` | Pengguna login (`IsAuthenticated`) | Detail profil pengguna aktif non-staff berdasarkan `username` beserta ringkasan reputasi. |
@@ -211,8 +213,8 @@ Lapisan `data/` tidak bergantung pada widget, sehingga diuji terpisah dengan HTT
 
 ### Status dan keterbatasan
 
-- `ItemsPage` sudah tersambung dengan `AuthState` (Modul 1) di `AppShell`: header `Authorization: Token <token>` disuntikkan lewat `authHeaders`, tombol `Masuk` pada tab Barang Saya mengarah ke layar login, dan tombol Edit/Hapus disembunyikan untuk non-pemilik berdasarkan `currentUserId`/`currentUsername`. `ItemService` menangani respons `401` (token tidak valid / belum login) maupun `403` anonim.
-- Di sisi backend Django, endpoint `/api/v1/items/` perlu menerima `TokenAuthentication` selain `SessionAuthentication` agar operasi tulis dan `/api/v1/items/mine/` dari aplikasi mobile berjalan penuh.
+- `ItemsPage` sudah tersambung dengan `AuthState` (Modul 1) di `AppShell`: header `Authorization: Token <token>` disuntikkan lewat `authHeaders`, tombol `Masuk` pada tab Barang Saya serta FAB `Tambah barang` (saat belum login) mengarah ke layar login, dan tombol Edit/Hapus disembunyikan bagi tamu belum login maupun pengguna non-pemilik berdasarkan `isAuthenticated`, `currentUserId`, dan `currentUsername`. `ItemService` menangani respons `401` (`TokenAuthentication`) maupun `403` (`SessionAuthentication` / bukan pemilik).
+- Di sisi backend Django, endpoint `/api/v1/items/` mendukung `TokenAuthentication` (untuk aplikasi mobile) sekaligus `SessionAuthentication` + CSRF (untuk situs web).
 - Cache bersifat sementara di memori (hilang saat aplikasi ditutup penuh); unggah foto tidak termasuk cakupan saat ini.
 
 ### Menjalankan test Modul 2
@@ -241,9 +243,18 @@ flutter run --dart-define=API_BASE_URL=https://maximus-quinn-sharespace.pws.cs.u
 - [Repositori backend ShareSpace Web](https://github.com/pbp-kelompok-B05/ShareSpace)
 - [Situs ShareSpace Web di PWS](https://maximus-quinn-sharespace.pws.cs.ui.ac.id/)
 - **Desain Figma mobile:** menyusul.
-- **APK:** menyusul setelah rilis.
+- **APK (GitHub Release):** [unduh APK terbaru](https://github.com/pbp-kelompok-B05/ShareSpace_Mobile/releases/latest/download/sharespace.apk) · [semua rilis](https://github.com/pbp-kelompok-B05/ShareSpace_Mobile/releases). APK dibangun otomatis oleh GitHub Actions (`.github/workflows/main.yaml`) setiap ada push ke `main`, dengan `API_BASE_URL` mengarah ke PWS.
 
 ## Penggunaan AI
+
+### Azka Nur Jauhar — Modul 1 (Autentikasi & Manajemen Akun)
+
+- **Alat:** Antigravity dengan model Gemini, digunakan pada editor dan terminal.
+- **Cara pakai:** AI diminta menganalisis panduan Proyek Akhir Semester, rubrik BRP, serta acuan Tutorial 07 sampai 10 PBP terlebih dahulu sebelum menyusun rencana bertahap (Checkpoint 1 API DRF -> alur autentikasi token -> remake UI -> integrasi API -> audit keamanan & keselarasan web -> Google OAuth & nonaktifkan akun). Setiap tahap diverifikasi melalui pengujian otomatis dan ditinjau sebelum commit maupun Pull Request.
+- **Yang dibantu AI:** implementasi endpoint DRF Modul 1 (`/api/v1/auth/token/`, `/register/`, `/google/`, `/logout/`, `/deactivate/`, `/profiles/`, `/profiles/me/`, `/help-requests/`) beserta rate limit dan unit test di repositori Django; pembuatan `AuthApiClient`, `AuthState` (dengan cache profil), `AuthGuard` (`ensureLoggedIn`), `GoogleOAuthService`, model `UserProfile`, serta halaman `LoginScreen`, `RegisterScreen`, `AuthProfilePage`, `AuthProfileFormPage`, `AuthHelpFormPage`, dan `PublicProfilesScreen`; unit dan widget test; serta pembaruan tabel endpoint dan draf komentar review PR anggota lain.
+- **Keputusan saya:** menjadikan `TokenAuthentication` dan `Provider` (pola Tutorial 10) sebagai fondasi autentikasi lintas modul; meminta seluruh implementasi tetap mengikuti pola tutorial tanpa library eksternal di luar kebutuhan; memisahkan commit secara bertahap; memutuskan pencarian pengguna bersifat *search-only*, wajib login mengikuti `@login_required` web, serta menyembunyikan akun `is_staff`/`is_superuser`; menyelaraskan label, tanggal bergabung (`date_joined`), sesi login terakhir (`last_login`), dan alur nonaktifkan akun dengan ShareSpace Web; menambahkan dukungan Google OAuth; serta memutuskan menjaga moderasi admin dan SSO UI tetap di versi web setelah uji coba WebView CAS 2.0 di emulator menunjukkan halaman login berulang tanpa redirect balik.
+- **Verifikasi:** menjalankan `manage.py check` dan `manage.py test authentication.tests_api` (20/20 lulus) pada backend Django, `dart format`, `flutter analyze` (0 issue pada Modul 1), dan `flutter test test/auth_flow_test.dart test/auth_screens_test.dart` (13/13 lulus) pada Flutter, serta pengujian manual end-to-end (termasuk Google Sign-In di Android Emulator) terhadap server Django lokal.
+- **Keterbatasan dan koreksi:** pada tahap awal, AI sempat membiarkan `ApiConfig.baseUrl` hardcoded ke `10.0.2.2` sehingga request timeout saat diuji di Chrome (dikoreksi menjadi deteksi platform otomatis sambil tetap mendukung `--dart-define`), dan sempat lupa menambahkan `10.0.2.2` ke `ALLOWED_HOSTS` Django sehingga emulator menerima HTTP 400. AI juga sempat membuka endpoint `/api/v1/auth/profiles/` secara publik dan menampilkan daftar seluruh akun termasuk `admin`/`superuser` (dikoreksi menjadi wajib login, *search-only*, dan mengecualikan akun `staff`/`superuser`), serta mengubah `trust_score: null` pada pengguna baru menjadi `0 / 100` (dikoreksi menjadi `-` agar sesuai versi web). Selain itu, pengujian dan inspeksi manual menemukan *RenderFlex overflow* pada `DropdownButtonFormField`, `pumpAndSettle` timeout karena `_isSubmitting` belum dimatikan sebelum dialog tampil, `Duplicate keys found` pada `AnimatedSwitcher` saat transisi cepat, serta kendala WebView CAS 2.0 untuk SSO UI (semuanya diperbaiki atau dibersihkan sebelum pengumpulan).
 
 ### Modul 2 — Katalog & Manajemen Barang (Matthew Raeann Alexandra)
 
