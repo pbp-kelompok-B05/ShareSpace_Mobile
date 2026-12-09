@@ -235,16 +235,16 @@ void main() {
     expect(find.text('Bor Listrik'), findsOneWidget);
     expect(find.text('Raket Badminton'), findsOneWidget);
 
-    await tester.tap(find.text('Beri ulasan'));
+    await tester.tap(find.text('Beri Ulasan'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Kirim ulasan'));
+    await tester.tap(find.text('Kirim Ulasan'));
     await tester.pumpAndSettle();
     expect(find.text('Pilih rating 1 sampai 5 bintang.'), findsOneWidget);
     expect(backend.calls, isNot(contains('POST /api/review/loans/l2/review/')));
 
     await tester.tap(find.byTooltip('4 bintang'));
     await tester.enterText(find.byType(TextFormField), 'Pemilik ramah.');
-    await tester.tap(find.text('Kirim ulasan'));
+    await tester.tap(find.text('Kirim Ulasan'));
     await tester.pumpAndSettle();
 
     final post = backend.requests.lastWhere((r) => r.method == 'POST');
@@ -292,9 +292,9 @@ void main() {
     await _pump(tester, backend);
     await _openTab(tester, 'Laporan');
 
-    await tester.tap(find.text('Buat laporan'));
+    await tester.tap(find.text('Buat Laporan'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Kirim laporan'));
+    await tester.tap(find.text('Kirim Laporan'));
     await tester.pumpAndSettle();
     expect(find.text('Username wajib diisi.'), findsOneWidget);
     expect(find.text('Pilih alasan laporan.'), findsOneWidget);
@@ -314,10 +314,13 @@ void main() {
     await tester.tap(find.text('Lainnya').last);
     await tester.pumpAndSettle();
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Ceritakan masalahnya'),
+      find.widgetWithText(
+        TextFormField,
+        'Jelaskan kronologi kejadian secara singkat dan jelas…',
+      ),
       'Barang tidak dikembalikan sesuai jadwal COD.',
     );
-    await tester.tap(find.text('Kirim laporan'));
+    await tester.tap(find.text('Kirim Laporan'));
     await tester.pumpAndSettle();
 
     final post = backend.requests.lastWhere((r) => r.method == 'POST');
@@ -343,9 +346,9 @@ void main() {
     await tester.tap(find.text('Pengguna tidak merespons'));
     await tester.pumpAndSettle();
     backend.forceStatus = 401;
-    await tester.tap(find.text('Batalkan laporan'));
+    await tester.tap(find.text('Batalkan Laporan'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Batalkan laporan'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Ya, batalkan'));
     await tester.pumpAndSettle();
 
     expect(find.text('Token tidak valid.'), findsOneWidget);

@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import '../data/review_models.dart';
 import 'review_common.dart';
 import 'review_form_page.dart';
-import 'widgets/star_rating.dart';
+import 'widgets/reputation_card.dart';
+import 'widgets/review_ui.dart';
 
 /// Tab "Ulasan": transaksi yang menunggu ulasan dan daftar ulasan milik pengguna.
 class ReviewsTab extends StatefulWidget {
@@ -156,61 +157,82 @@ class _ReviewsTabState extends State<ReviewsTab> {
         if (snapshot.hasError) {
           return ErrorRetry(error: snapshot.error, onRetry: _refresh);
         }
-        final theme = Theme.of(context);
+        final isWritten = _tab == ReviewTab.written;
         return RefreshIndicator(
           onRefresh: _refresh,
           child: ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
             physics: const AlwaysScrollableScrollPhysics(),
             children: [
               if (_pending.isNotEmpty) ...[
-                Text('Menunggu ulasanmu', style: theme.textTheme.titleMedium),
-                const SizedBox(height: 8),
+                const SectionHeading(
+                  eyebrow: 'Menunggu ulasanmu',
+                  title: 'Transaksi Selesai',
+                ),
                 for (final pending in _pending)
-                  Card(
-                    child: ListTile(
-                      leading: const Icon(Icons.hourglass_bottom),
-                      title: Text(pending.itemName),
-                      subtitle: Text(
-                        '${pending.isBorrower ? 'Pemilik' : 'Peminjam'}: @${pending.counterpart}',
-                      ),
-                      trailing: FilledButton.tonal(
-                        onPressed: () => _openForm(pending: pending),
-                        child: const Text('Beri ulasan'),
-                      ),
-                    ),
+                  _PendingCard(
+                    pending: pending,
+                    onReview: () => _openForm(pending: pending),
                   ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 8),
               ],
-              SegmentedButton<ReviewTab>(
-                segments: [
-                  for (final tab in ReviewTab.values)
-                    ButtonSegment(value: tab, label: Text(tab.label)),
-                ],
-                selected: {_tab},
-                onSelectionChanged: (selection) => _switchTab(selection.first),
+              const SectionHeading(
+                eyebrow: 'Riwayat ulasan',
+                title: 'Arsip Ulasanmu',
               ),
-              const SizedBox(height: 8),
+              PillToggle<ReviewTab>(
+                options: [for (final tab in ReviewTab.values) (tab, tab.label)],
+                selected: _tab,
+                onChanged: _switchTab,
+              ),
+              const SizedBox(height: 12),
               if (_reviews.isEmpty)
                 EmptyState(
                   icon: Icons.reviews_outlined,
-                  message: _tab == ReviewTab.written
+                  message: isWritten
                       ? 'Kamu belum menulis ulasan.'
                       : 'Belum ada ulasan untukmu.',
                 ),
               for (final review in _reviews)
-                _MyReviewCard(
-                  review: review,
-                  isWritten: _tab == ReviewTab.written,
-                  onEdit: () => _openForm(existing: review),
-                  onDelete: () => _delete(review),
+                CommunityReviewCard(
+                  name: review.itemName,
+                  subtitle: isWritten
+                      ? 'Untuk: @${review.reviewee} • ${formatDate(review.createdAt)}'
+                      : 'Dari: @${review.reviewer} • ${formatDate(review.createdAt)}',
+                  rating: review.rating,
+                  comment: review.comment,
+                  time: '',
+                  trailing: isWritten && review.canEdit
+                      ? PopupMenuButton<String>(
+                          tooltip: 'Aksi ulasan',
+                          icon: const Icon(Icons.more_vert),
+                          onSelected: (value) => value == 'edit'
+                              ? _openForm(existing: review)
+                              : _delete(review),
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(value: 'edit', child: Text('Ubah')),
+                            PopupMenuItem(
+                              value: 'delete',
+                              child: Text('Hapus'),
+                            ),
+                          ],
+                        )
+                      : const SizedBox.shrink(),
+                  footer: review.isHidden
+                      ? Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: StatusPill.report(
+                            'rejected',
+                            'Disembunyikan admin',
+                          ),
+                        )
+                      : null,
                 ),
               if (_hasNext)
-                Center(
-                  child: TextButton(
-                    onPressed: _loadingMore ? null : _loadMore,
-                    child: Text(_loadingMore ? 'Memuat…' : 'Muat lebih banyak'),
-                  ),
+                OutlinedButton(
+                  onPressed: _loadingMore ? null : _loadMore,
+                  style: reviewOutlinedStyle(context),
+                  child: Text(_loadingMore ? 'Memuat…' : 'Muat lebih banyak'),
                 ),
             ],
           ),
@@ -220,51 +242,71 @@ class _ReviewsTabState extends State<ReviewsTab> {
   }
 }
 
-class _MyReviewCard extends StatelessWidget {
-  const _MyReviewCard({
-    required this.review,
-    required this.isWritten,
-    required this.onEdit,
-    required this.onDelete,
-  });
+class _PendingCard extends StatelessWidget {
+  const _PendingCard({required this.pending, required this.onReview});
 
-  final MyReview review;
-  final bool isWritten;
-  final VoidCallback onEdit;
-  final VoidCallback onDelete;
+  final PendingReview pending;
+  final VoidCallback onReview;
 
   @override
   Widget build(BuildContext context) {
-    final who = isWritten
-        ? 'Untuk @${review.reviewee}'
-        : 'Dari @${review.reviewer}';
-    return Card(
-      child: ListTile(
-        title: Text(review.itemName),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('$who · ${formatDate(review.createdAt)}'),
-            StarRating(rating: review.rating, size: 16),
-            if (review.comment.isNotEmpty) Text(review.comment),
-            if (review.isHidden)
-              Text(
-                'Disembunyikan admin',
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+    final theme = Theme.of(context);
+    final role = pending.isBorrower ? 'Pemilik' : 'Peminjam';
+    return ReviewPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const IconTile(icon: Icons.inventory_2_outlined),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        StatusPill.report('resolved', 'Selesai'),
+                        Text(
+                          shortId(pending.loanId),
+                          style: TextStyle(
+                            color: theme.colorScheme.onSurfaceVariant,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      pending.itemName,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      '$role: @${pending.counterpart}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-          ],
-        ),
-        isThreeLine: true,
-        trailing: isWritten && review.canEdit
-            ? PopupMenuButton<String>(
-                tooltip: 'Aksi ulasan',
-                onSelected: (value) => value == 'edit' ? onEdit() : onDelete(),
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'edit', child: Text('Ubah')),
-                  PopupMenuItem(value: 'delete', child: Text('Hapus')),
-                ],
-              )
-            : null,
+            ],
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: FilledButton.icon(
+              onPressed: onReview,
+              style: reviewLimeStyle(context),
+              icon: const Icon(Icons.star_rounded, size: 18),
+              label: const Text('Beri Ulasan'),
+            ),
+          ),
+        ],
       ),
     );
   }

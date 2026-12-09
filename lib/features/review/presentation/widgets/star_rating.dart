@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'review_ui.dart';
+
 /// Bintang rating 1–5. Jika [onChanged] diisi, bintang dapat diketuk (mode input).
 class StarRating extends StatelessWidget {
   const StarRating({
@@ -15,18 +17,19 @@ class StarRating extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const color = Color(0xFFE0A100);
     final stars = List.generate(5, (index) {
       final value = index + 1;
+      final filled = value <= rating;
       final icon = Icon(
-        value <= rating ? Icons.star_rounded : Icons.star_outline_rounded,
-        color: color,
+        filled ? Icons.star_rounded : Icons.star_outline_rounded,
+        color: filled ? ReviewColors.star : ReviewColors.starEmpty,
         size: size,
       );
       if (onChanged == null) return icon;
       return IconButton(
         tooltip: '$value bintang',
-        visualDensity: VisualDensity.compact,
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        constraints: const BoxConstraints(),
         onPressed: () => onChanged!(value),
         icon: icon,
       );

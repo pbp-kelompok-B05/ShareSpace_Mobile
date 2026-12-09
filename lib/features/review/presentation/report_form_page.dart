@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/review_models.dart';
 import 'review_common.dart';
+import 'widgets/review_ui.dart';
 
 /// Formulir kirim laporan baru, atau ubah alasan/deskripsi laporan [existing].
 /// Mengembalikan [Report] hasil simpan lewat Navigator.pop.
@@ -104,45 +105,47 @@ class _ReportFormPageState extends State<ReportFormPage> {
       body: Form(
         key: _formKey,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 80),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
           children: [
-            DropdownButtonFormField<ReportTargetType>(
-              initialValue: _targetType,
-              decoration: const InputDecoration(
-                labelText: 'Yang dilaporkan',
-                border: OutlineInputBorder(),
-              ),
-              items: [
-                for (final type in ReportTargetType.values)
-                  DropdownMenuItem(value: type, child: Text(type.label)),
+            const Eyebrow('Jenis target'),
+            const SizedBox(height: 8),
+            // Target laporan tidak dapat diubah setelah dikirim.
+            PillToggle<ReportTargetType>(
+              options: [
+                for (final type in const [
+                  ReportTargetType.user,
+                  ReportTargetType.item,
+                  ReportTargetType.loan,
+                ])
+                  (type, type.label),
               ],
-              // Target laporan tidak dapat diubah setelah dikirim.
+              selected: _targetType,
               onChanged: _isEdit
                   ? null
-                  : (type) => setState(() => _targetType = type!),
+                  : (type) => setState(() => _targetType = type),
             ),
             const SizedBox(height: 16),
+            FieldLabel(_isEdit ? 'Target' : _targetLabelTitle),
             TextFormField(
               controller: _targetId,
               enabled: !_isEdit,
               keyboardType: _targetType == ReportTargetType.item
                   ? TextInputType.number
                   : TextInputType.text,
-              decoration: InputDecoration(
-                labelText: _isEdit ? 'Target' : _targetType.idLabel,
+              decoration: reviewInputDecoration(
+                context,
+                hintText: _isEdit ? null : _targetType.idLabel,
                 helperText: _isEdit ? null : _targetHelp,
-                border: const OutlineInputBorder(),
               ),
               validator: _isEdit ? null : _validateTarget,
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
+            const FieldLabel('Alasan'),
             DropdownButtonFormField<String>(
               initialValue: _reason,
               isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: 'Alasan laporan',
-                border: OutlineInputBorder(),
-              ),
+              hint: const Text('Alasan laporan'),
+              decoration: reviewInputDecoration(context),
               items: [
                 for (final reason in widget.choices.reasons)
                   DropdownMenuItem(
@@ -154,35 +157,43 @@ class _ReportFormPageState extends State<ReportFormPage> {
               validator: (value) =>
                   value == null ? 'Pilih alasan laporan.' : null,
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
+            const FieldLabel('Deskripsi'),
             TextFormField(
               controller: _description,
               maxLength: maxDescription,
-              maxLines: 6,
-              decoration: const InputDecoration(
-                labelText: 'Ceritakan masalahnya',
-                helperText: 'Minimal 20 karakter. Sertakan kronologi singkat.',
-                border: OutlineInputBorder(),
+              maxLines: 5,
+              decoration: reviewInputDecoration(
+                context,
+                hintText:
+                    'Jelaskan kronologi kejadian secara singkat dan jelas…',
+                helperText: 'Minimal $minDescription karakter',
               ),
               validator: _validateDescription,
             ),
-            const SizedBox(height: 16),
-            FilledButton.icon(
+            const SizedBox(height: 24),
+            FilledButton(
               onPressed: _submitting ? null : _submit,
-              icon: _submitting
+              style: reviewPrimaryStyle(context),
+              child: _submitting
                   ? const SizedBox(
-                      width: 18,
-                      height: 18,
+                      width: 20,
+                      height: 20,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.flag_outlined),
-              label: Text(_isEdit ? 'Simpan perubahan' : 'Kirim laporan'),
+                  : Text(_isEdit ? 'Simpan Perubahan' : 'Kirim Laporan'),
             ),
           ],
         ),
       ),
     );
   }
+
+  String get _targetLabelTitle => switch (_targetType) {
+    ReportTargetType.user => 'Pengguna yang Dilaporkan',
+    ReportTargetType.item => 'Barang yang Dilaporkan',
+    ReportTargetType.loan => 'Transaksi yang Dilaporkan',
+  };
 
   String get _targetHelp => switch (_targetType) {
     ReportTargetType.user => 'Username akun yang ingin dilaporkan.',

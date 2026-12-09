@@ -3,37 +3,26 @@ import 'package:flutter/material.dart';
 import '../data/review_models.dart';
 import 'report_form_page.dart';
 import 'review_common.dart';
+import 'widgets/review_ui.dart';
 
-Color reportStatusColor(BuildContext context, String status) {
-  final scheme = Theme.of(context).colorScheme;
-  return switch (status) {
-    'pending' => Colors.orange.shade800,
-    'reviewing' => Colors.blue.shade700,
-    'resolved' => scheme.primary,
-    _ => scheme.error,
-  };
-}
-
+/// Pill status laporan (dipakai di daftar dan detail).
 class ReportStatusChip extends StatelessWidget {
   const ReportStatusChip({super.key, required this.report});
 
   final Report report;
 
   @override
-  Widget build(BuildContext context) {
-    final color = reportStatusColor(context, report.status);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        border: Border.all(color: color),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Text(
-        report.statusLabel,
-        style: TextStyle(color: color, fontSize: 12),
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      StatusPill.report(report.status, report.statusLabel);
+}
+
+/// Tanggal dan jam, mis. "4 Okt 2026, 14:20".
+String _formatDateTime(DateTime? value) {
+  if (value == null) return '';
+  final local = value.toLocal();
+  final hh = local.hour.toString().padLeft(2, '0');
+  final mm = local.minute.toString().padLeft(2, '0');
+  return '${formatDate(local)}, $hh:$mm';
 }
 
 /// Detail satu laporan. Mengembalikan `true` jika laporan berubah atau dibatalkan.
@@ -91,7 +80,7 @@ class _ReportDetailPageState extends State<ReportDetailPage> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Batalkan laporan'),
+            child: const Text('Ya, batalkan'),
           ),
         ],
       ),
@@ -115,6 +104,7 @@ class _ReportDetailPageState extends State<ReportDetailPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
     final report = _report;
     return PopScope<Object?>(
       canPop: false,
@@ -124,62 +114,151 @@ class _ReportDetailPageState extends State<ReportDetailPage> {
       child: Scaffold(
         appBar: AppBar(title: const Text('Detail Laporan')),
         body: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
           children: [
             Row(
               children: [
-                Expanded(
-                  child: Text(
-                    report.reasonLabel,
-                    style: theme.textTheme.titleMedium,
+                ReportStatusChip(report: report),
+                const Spacer(),
+                Text(
+                  'ID Laporan: ${shortId(report.id)}',
+                  style: TextStyle(
+                    color: muted,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-                ReportStatusChip(report: report),
               ],
             ),
-            const SizedBox(height: 8),
-            Text('${report.targetType.label}: ${report.targetLabel}'),
-            Text(
-              'Dikirim ${formatDate(report.createdAt)}',
-              style: theme.textTheme.bodySmall,
+            const SizedBox(height: 12),
+            ReviewPanel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _DetailSection(
+                    label: 'Target',
+                    value: '${report.targetType.label}: ${report.targetLabel}',
+                  ),
+                  _DetailSection(label: 'Alasan', value: report.reasonLabel),
+                  _DetailSection(
+                    label: 'Deskripsi',
+                    value: report.description,
+                    plain: true,
+                  ),
+                  _DetailSection(
+                    label: 'Dibuat pada',
+                    value: _formatDateTime(report.createdAt),
+                    plain: true,
+                    last: report.adminNote.isEmpty,
+                  ),
+                  if (report.adminNote.isNotEmpty)
+                    _DetailSection(
+                      label: 'Tanggapan admin',
+                      value: report.adminNote,
+                      plain: true,
+                      last: true,
+                    ),
+                ],
+              ),
             ),
-            const Divider(height: 24),
-            Text(report.description),
-            if (report.adminNote.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              Card(
-                child: ListTile(
-                  leading: const Icon(Icons.admin_panel_settings_outlined),
-                  title: const Text('Tanggapan admin'),
-                  subtitle: Text(report.adminNote),
+            _InfoNote(
+              text: report.canEdit
+                  ? 'Laporan hanya bisa diubah selama status Menunggu.'
+                  : 'Laporan yang sudah ditinjau admin tidak dapat diubah.',
+            ),
+            if (report.canEdit) ...[
+              const SizedBox(height: 24),
+              OutlinedButton(
+                onPressed: _busy ? null : _edit,
+                style: reviewOutlinedStyle(context),
+                child: const Text('Ubah Laporan'),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton(
+                onPressed: _busy ? null : _cancel,
+                style: reviewOutlinedStyle(
+                  context,
+                  color: ReviewColors.rejectedFg,
                 ),
+                child: const Text('Batalkan Laporan'),
               ),
             ],
-            const SizedBox(height: 24),
-            if (report.canEdit)
-              Wrap(
-                spacing: 12,
-                runSpacing: 8,
-                children: [
-                  FilledButton.icon(
-                    onPressed: _busy ? null : _edit,
-                    icon: const Icon(Icons.edit_outlined),
-                    label: const Text('Ubah'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: _busy ? null : _cancel,
-                    icon: const Icon(Icons.delete_outline),
-                    label: const Text('Batalkan laporan'),
-                  ),
-                ],
-              )
-            else
-              Text(
-                'Laporan yang sudah ditinjau admin tidak dapat diubah.',
-                style: theme.textTheme.bodySmall,
-              ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _DetailSection extends StatelessWidget {
+  const _DetailSection({
+    required this.label,
+    required this.value,
+    this.plain = false,
+    this.last = false,
+  });
+
+  final String label;
+  final String value;
+  final bool plain;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Eyebrow(label),
+        const SizedBox(height: 4),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: plain ? 14 : 15,
+            height: 1.4,
+            fontWeight: plain ? FontWeight.w400 : FontWeight.w700,
+          ),
+        ),
+        if (!last) ...[
+          const SizedBox(height: 12),
+          Divider(height: 1, color: Theme.of(context).colorScheme.outline),
+          const SizedBox(height: 12),
+        ],
+      ],
+    );
+  }
+}
+
+class _InfoNote extends StatelessWidget {
+  const _InfoNote({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: ReviewColors.pendingBg,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.info_outline,
+            size: 18,
+            color: ReviewColors.pendingFg,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(
+                color: ReviewColors.pendingFg,
+                fontSize: 13,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

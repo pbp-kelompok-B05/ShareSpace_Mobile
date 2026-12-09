@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/review_models.dart';
 import 'review_common.dart';
+import 'widgets/review_ui.dart';
 import 'widgets/star_rating.dart';
 
 /// Formulir tulis ulasan baru ([pending]) atau ubah ulasan lama ([existing]).
@@ -77,70 +78,114 @@ class _ReviewFormPageState extends State<ReviewFormPage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
     final counterpart =
         widget.pending?.counterpart ?? widget.existing!.reviewee;
     final itemName = widget.pending?.itemName ?? widget.existing!.itemName;
+    final role = widget.pending != null
+        ? (widget.pending!.isBorrower ? 'Pemilik' : 'Peminjam')
+        : (widget.existing!.reviewerRole == 'borrower'
+              ? 'Pemilik'
+              : 'Peminjam');
     return Scaffold(
       appBar: AppBar(title: Text(_isEdit ? 'Ubah Ulasan' : 'Beri Ulasan')),
       body: Form(
         key: _formKey,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 80),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
           children: [
-            Text(
-              'Transaksi: $itemName',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            Text('Kamu menilai @$counterpart'),
-            const SizedBox(height: 16),
-            FormField<int>(
-              initialValue: _rating,
-              validator: (_) =>
-                  _rating == 0 ? 'Pilih rating 1 sampai 5 bintang.' : null,
-              builder: (field) => Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            ReviewPanel(
+              child: Row(
                 children: [
-                  const Text('Rating'),
-                  StarRating(
-                    rating: _rating,
-                    size: 32,
-                    onChanged: (value) {
-                      setState(() => _rating = value);
-                      field.didChange(value);
-                    },
-                  ),
-                  if (field.hasError)
-                    Text(
-                      field.errorText!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
+                  const IconTile(icon: Icons.inventory_2_outlined, size: 56),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Eyebrow('Transaksi selesai'),
+                        const SizedBox(height: 2),
+                        Text(
+                          itemName,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          '$role: @$counterpart',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: muted,
+                          ),
+                        ),
+                      ],
                     ),
+                  ),
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            ReviewPanel(
+              padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+              child: FormField<int>(
+                initialValue: _rating,
+                validator: (_) =>
+                    _rating == 0 ? 'Pilih rating 1 sampai 5 bintang.' : null,
+                builder: (field) => Column(
+                  children: [
+                    const Eyebrow('Penilaian peminjaman', center: true),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Bagaimana pengalamanmu dengan @$counterpart?',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    StarRating(
+                      rating: _rating,
+                      size: 40,
+                      onChanged: (value) {
+                        setState(() => _rating = value);
+                        field.didChange(value);
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      field.errorText ?? 'Pilih 1–5 bintang (wajib)',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: field.hasError ? theme.colorScheme.error : muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const FieldLabel('Komentar (opsional)'),
             TextFormField(
               controller: _comment,
               maxLength: maxComment,
-              maxLines: 5,
-              decoration: const InputDecoration(
-                labelText: 'Ceritakan pengalamanmu (opsional)',
-                helperText: 'Ulasan tampil di profil pihak yang kamu nilai.',
-                border: OutlineInputBorder(),
+              maxLines: 4,
+              decoration: reviewInputDecoration(
+                context,
+                hintText:
+                    'Ceritakan kondisi barang, ketepatan waktu COD, atau '
+                    'keramahan pemilik…',
               ),
             ),
-            const SizedBox(height: 16),
-            FilledButton.icon(
+            const SizedBox(height: 24),
+            FilledButton(
               onPressed: _submitting ? null : _submit,
-              icon: _submitting
+              style: reviewPrimaryStyle(context),
+              child: _submitting
                   ? const SizedBox(
-                      width: 18,
-                      height: 18,
+                      width: 20,
+                      height: 20,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.send),
-              label: Text(_isEdit ? 'Simpan perubahan' : 'Kirim ulasan'),
+                  : Text(_isEdit ? 'Simpan Perubahan' : 'Kirim Ulasan'),
             ),
           ],
         ),
