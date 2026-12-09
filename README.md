@@ -210,8 +210,8 @@ Lapisan `data/` tidak bergantung pada widget, sehingga diuji terpisah dengan HTT
 
 ### Status dan keterbatasan
 
-- Menambah, mengubah, menghapus barang, dan tab Barang Saya membutuhkan sesi login Django (cookie sesi dan header `X-CSRFToken`). Cara login dari aplikasi belum tersambung, sehingga saat ini server membalas 403 dan app menampilkan "Silakan login terlebih dahulu". Header autentikasi disuntikkan lewat parameter `authHeaders` pada `ItemService`, jadi cara login bisa dipasang tanpa mengubah layer data.
-- Tombol Edit dan Hapus otomatis disembunyikan untuk non-pemilik apabila `currentUserId`/`isStaff` disuntikkan ke `ItemsPage` (saat sesi login belum tersambung, tombol tetap tampil dan server memutuskan lewat 403).
+- `ItemsPage` sudah tersambung dengan `AuthState` (Modul 1) di `AppShell`: header `Authorization: Token <token>` disuntikkan lewat `authHeaders`, tombol `Masuk` pada tab Barang Saya mengarah ke layar login, dan tombol Edit/Hapus disembunyikan untuk non-pemilik berdasarkan `currentUserId`/`currentUsername`. `ItemService` menangani respons `401` (token tidak valid / belum login) maupun `403` anonim.
+- Di sisi backend Django, endpoint `/api/v1/items/` perlu menerima `TokenAuthentication` selain `SessionAuthentication` agar operasi tulis dan `/api/v1/items/mine/` dari aplikasi mobile berjalan penuh.
 - Cache bersifat sementara di memori (hilang saat aplikasi ditutup penuh); unggah foto tidak termasuk cakupan saat ini.
 
 ### Menjalankan test Modul 2
@@ -244,6 +244,12 @@ flutter run --dart-define=API_BASE_URL=https://maximus-quinn-sharespace.pws.cs.u
 
 ## Penggunaan AI
 
+### Modul 2 — Katalog & Manajemen Barang (Matthew Raeann Alexandra)
+
+- **Alat yang digunakan:** Claude Code (Claude Desktop) dan Antigravity (Gemini).
+- **Cakupan bantuan AI:** perancangan kerangka awal aplikasi (`AppShell`, `AppDrawer`, `AppTheme`, `ApiConfig`), implementasi lapisan data (`Item`, `ItemDraft`, `ItemCache`, `ItemService`) dan UI Modul 2 (`ItemsPage`, `ItemDetailPage`, `ItemFormPage`, `ItemsFilterBar`, `ItemsListView`), penyusunan unit/widget test dengan `MockClient`, integrasi `AuthState` di `AppShell`, serta asistensi review PR.
+- **Verifikasi & keterbatasan:** seluruh kode ditinjau, disesuaikan dengan kontrak serializer/view Django di repo `ShareSpace`, dan diverifikasi melalui `flutter analyze` serta rangkaian `flutter test`. Beberapa koreksi yang ditemukan saat pengujian (mis. `PopScope.canPop` saat form berubah, `ParentDataWidget` pada tata letak satu kolom, dan penyesuaian penanganan `401`/`403`) diperbaiki sebelum penggabungan ke `dev`.
+
 ### Maximus Quinn Hertada — Modul 5 (Review, Reputasi & Laporan)
 
 - **Alat:** asisten AI Hermes Agent dengan model Claude (Anthropic), dipakai di terminal dan editor.
@@ -252,3 +258,47 @@ flutter run --dart-define=API_BASE_URL=https://maximus-quinn-sharespace.pws.cs.u
 - **Keputusan saya:** cakupan modul mengikuti PTS; aturan bisnis (ulasan hanya untuk transaksi selesai, laporan hanya bisa diubah selama Menunggu) memakai aturan model yang sama dengan versi web; login memakai token dari Modul 1 agar seragam dengan modul lain.
 - **Verifikasi:** tes Django app `review` dan suite penuh, `flutter test` dan `flutter analyze`, serta uji `ReviewService` langsung ke server Django lokal (tulis ulasan, ubah, laporan 400/201, hapus, dan token salah → 401).
 - **Keterbatasan dan koreksi:** widget test menemukan bug `setState` pada tombol refresh dan filter, lalu sudah diperbaiki. AI sempat salah menyimpulkan tes `authentication` macet, padahal hanya lambat karena hashing password. AI juga sempat memformat ulang file modul lain dengan `dart format`; perubahan itu dibatalkan sebelum commit. Tampilan di perangkat tetap saya cek manual.
+
+
+### Muhammad Taufiq Ramadhan - Modul 4(cod location)
+
+**Alat yang digunakan:** Claude (Anthropic) dan Gemini Ai melalui antarmuka chat, selama pengerjaan
+Modul 4 (Lokasi COD & Jadwal Pengambilan) Proyek ShareSpace.
+
+| Bagian pekerjaan | Bantuan AI | Peran penulis |
+|---|---|---|
+| Debugging peta dan pencarian tempat (Overpass API, tile Leaflet) | Menganalisis tangkapan layar dan log galat (timeout, 406, 502/504, 403 tile, 404 skrip CDN), serta mengusulkan perbaikan (referrer policy, versi library yang dipatok, penggantian tile ke OpenFreeMap) | Menjalankan setiap uji, mengirim hasilnya, dan menerapkan atau menolak usulan |
+| Rancangan penyimpanan data tempat | Mengusulkan pendekatan *pre-fetching* ke database sendiri, serta menulis draf model `Place`, skrip pengunduh data, *management command* `import_places`, dan view pencarian terdekat (bounding box + Haversine) dengan kategori minimarket, mall, dan tempat ibadah | Memutuskan pendekatan, menjalankan pengunduhan dan impor, menyesuaikan dengan proyek, dan memverifikasi data di PWS lewat endpoint API |
+| Aplikasi Flutter | Menulis draf model Dart (`CodLocation`, `Place`) dan klien API, serta memperbaiki galat kompilasi pada `cod_api_client.dart` (argumen tipe generik hilang) | Menyesuaikan dengan struktur folder dan konvensi kelompok, menyambungkan ke endpoint DRF, dan menguji di aplikasi |
+| Endpoint DRF & halaman web Django | Membantu menyusun serializer dan endpoint DRF untuk CRUD lokasi, pencarian tempat, dan jadwal peminjaman (/api/cod/...), serta draf template HTML MVT dengan tampilan peta Leaflet | Menyesuaikan logika dengan modul peminjaman kelompok, menguji seluruh alur CRUD di peramban dan API, serta memverifikasi integrasinya |
+
+**Pernyataan:** Seluruh keluaran AI telah ditinjau, diuji, dan disesuaikan oleh penulis.
+Tanggung jawab atas hasil akhir ada pada penulis.
+
+### Kekurangan dan keterbatasan AI yang ditemui
+
+1. **Tidak dapat menjalankan atau menguji kode di proyek.** AI tidak punya akses ke
+   repositori, PWS, atau lingkungan Flutter/Django kami, sehingga semua kode Django dan
+   Dart belum pernah dikompilasi atau dijalankan oleh AI. Contohnya, kode klien API
+   sempat berisi galat kompilasi yang baru ketahuan setelah dijalankan penulis.
+2. **Diagnosis awal bisa keliru.** Galat Overpass mula-mula dikira karena server sibuk.
+   Setelah diuji, ternyata ada penolakan karena identitas klien (HTTP 406), lalu
+   server memang bermasalah (502/504), sehingga solusi akhirnya berganti ke database
+   sendiri. AI juga sempat menyatakan bahwa endpoint dapat dibaca tanpa login, padahal
+   itu hanya terlihat benar karena browser sedang login.
+3. **Menebak informasi yang tidak ada di depannya.** Alamat endpoint dan nama parameter
+   pencarian (`category/lat/lon`) yang diusulkan ternyata berbeda dari yang dipakai
+   backend (`kind/latitude/longitude`), dan struktur folder yang diusulkan awalnya tidak
+   sesuai dengan konvensi kelompok. Kesalahan baru terlihat setelah dibandingkan dengan
+   dokumentasi dan kode asli.
+4. **Informasi bisa kedaluwarsa atau belum terverifikasi.** Status server publik,
+   versi library, dan kebijakan layanan eksternal (tile peta, Overpass) dapat berubah,
+   sehingga beberapa usulan harus dicek ulang.
+5. **Kode meyakinkan belum tentu benar.** Hasil AI tetap perlu *code review*, uji,
+   dan pemeriksaan keamanan (kredensial, `DEBUG`, token), serta pemahaman penulis atas
+   kode yang dikumpulkan.
+
+**Link chat AI**
+- https://claude.ai/share/33009b08-83ca-4ae3-902f-240a3181684f
+- https://share.gemini.google/YB0xUQB9eNFO
+

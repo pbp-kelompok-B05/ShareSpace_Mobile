@@ -93,6 +93,31 @@ void main() {
       expect(await service.fetchMyItems(), isEmpty);
     });
 
+    test('401 tanpa kredensial menandai loginRequired', () async {
+      final service = _service((_) async => _json({
+            'detail': 'Authentication credentials were not provided.',
+          }, 401));
+
+      final error = await _failure(service.fetchMyItems);
+
+      expect(error.statusCode, 401);
+      expect(error.loginRequired, isTrue);
+      expect(error.message, 'Silakan login terlebih dahulu.');
+    });
+
+    test('401 invalid token menandai loginRequired dengan pesan login ulang',
+        () async {
+      final service = _service((_) async => _json({
+            'detail': 'Invalid token.',
+          }, 401));
+
+      final error = await _failure(service.fetchMyItems);
+
+      expect(error.statusCode, 401);
+      expect(error.loginRequired, isTrue);
+      expect(error.message, contains('login ulang'));
+    });
+
     test('403 anonim menandai loginRequired', () async {
       final service = _service((_) async => _json({
             'detail': 'Authentication credentials were not provided.',
