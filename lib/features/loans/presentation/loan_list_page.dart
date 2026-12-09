@@ -35,7 +35,7 @@ class _LoanListPage extends State<LoanListPage> {
     '': 'Semua status',
     'pending': 'Menunggu konfirmasi',
     'approved': 'Disetujui',
-    'borrowed': 'Dipinjam',
+    'borrowed': 'Sedang dipinjam',
     'completed': 'Selesai',
     'rejected': 'Ditolak',
     'cancelled': 'Dibatalkan',
@@ -102,12 +102,25 @@ class _LoanListPage extends State<LoanListPage> {
   }
 
   // Fetch data
-  Future<LoanPage> _fetchLoans() {
-    return _service.fetchLoans(
-      role: widget.role,
-      status: _status,
-      page: _page,
-    );
+  Future<LoanPage> _fetchLoans() async {
+    try {
+      return await _service.fetchLoans(
+        role: widget.role,
+        status: _status,
+        page: _page,
+      );
+    } on LoanApiException catch (error) {
+      // Halaman terakhir bisa hilang (mis. transaksi dibatalkan): DRF 404.
+      if (error.statusCode == 404 && _page > 1) {
+        _page = 1;
+        return _service.fetchLoans(
+          role: widget.role,
+          status: _status,
+          page: 1,
+        );
+      }
+      rethrow;
+    }
   }
 
   // Ambil ulang data saat filter atau halaman berubah
@@ -309,7 +322,7 @@ class _LoanListPage extends State<LoanListPage> {
               return LoanDetailPage(
                 loanId: loan.id, 
                 service: _service, 
-                onChanged: () => _loadPage(1)
+                onChanged: () => _loadPage(_page)
               );
             }
           )

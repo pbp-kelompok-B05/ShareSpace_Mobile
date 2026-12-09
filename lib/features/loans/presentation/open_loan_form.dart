@@ -20,6 +20,7 @@ Future openLoanForm({
           itemId: itemId,
           itemName: itemName,
           service: service,
+          onCreated: onCreated,
         );
       },
     ),

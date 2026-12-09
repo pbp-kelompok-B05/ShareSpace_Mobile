@@ -16,6 +16,7 @@ class LoanFormPage extends StatefulWidget {
     this.initialNotes,
     this.onSave,
     this.service,
+    this.onCreated,
   });
 
   final int itemId;
@@ -24,6 +25,7 @@ class LoanFormPage extends StatefulWidget {
   final String? initialNotes;
   final Future Function(DateTimeRange dates, String notes)? onSave;
   final LoanService? service;
+  final VoidCallback? onCreated;
 
   @override
   State<LoanFormPage> createState() => _LoanFormPageState();
@@ -156,6 +158,7 @@ class _LoanFormPageState extends State<LoanFormPage> {
       if (!mounted) return;
 
       if (error.statusCode == 201) {
+        widget.onCreated?.call(); 
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(error.message)));
 

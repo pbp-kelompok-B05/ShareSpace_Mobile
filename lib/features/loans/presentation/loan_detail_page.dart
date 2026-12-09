@@ -4,7 +4,6 @@ import '../data/loan_request.dart';
 import '../data/loan_service.dart';
 import 'loan_form_page.dart';
 import '../../../services/auth_state.dart';
-import '../data/loan_schedule.dart';
 import '../../review/data/review_models.dart';
 import '../../review/data/review_service.dart';
 import '../../review/presentation/review_common.dart';
@@ -23,7 +22,7 @@ class LoanDetailPage extends StatefulWidget {
   State<LoanDetailPage> createState() => _LoanDetailPageState();
 }
 
-class _LoanDetailPageState() extends State<LoanDetailPage> {
+class _LoanDetailPageState extends State<LoanDetailPage> {
   late Future<LoanRequest> _loan;
   bool _actionInProgress = false;
   bool _reviewed = false;
@@ -32,12 +31,33 @@ class _LoanDetailPageState() extends State<LoanDetailPage> {
   @override
   void initState() {
     super.initState();
-    _loan = widget.service.fetchLoanDetail(widget.loanId);
+    _loan = _loadLoan();
+  }
+
+  Future<LoanRequest> _loadLoan() async {
+    final loan = await widget.service.fetchLoanDetail(widget.loanId);
+    final token = widget.service.token;
+
+    if (loan.status == 'completed' &&
+        !_reviewed &&
+        token != null &&
+        token.isNotEmpty) {
+      try {
+        final pending = await widget.service.reviewService
+            .fetchPendingReviews(token: token);
+        _reviewed = !pending.any((review) => review.loanId == loan.id);
+      } catch (_) {
+        // Gagal memeriksa tidak boleh menggagalkan detail. Tombol tetap
+        // tampil dan diperiksa ulang saat ditekan.
+      }
+    }
+
+    return loan;
   }
 
   void _retry() {
     setState(() {
-      _loan = widget.service.fetchLoanDetail(widget.loanId);
+      _loan = _loadLoan();
     });
   }
 
@@ -302,50 +322,6 @@ class _LoanDetailPageState() extends State<LoanDetailPage> {
     final uri = Uri.tryParse(contactUrl);
     if (uri != null && (uri.scheme == 'tel' || uri.scheme == 'mailto')) return uri.path;
     return contactUrl;
-  }
-
-  // Mengambil jadwal beserta nama dan alamat lokasi.
-  Future<List<String>> _fetchSchedules(LoanRequest loan) async {
-    final schedules = await widget.service.fetchLoanSchedules(
-      loan.id,
-    );
-
-    final results = <String>[];
-    for (final LoanSchedule schedule in schedules) {
-      String title;
-
-      if (schedule.scheduleType == 'pickup') {
-        title = 'Pengambilan barang';
-      } else {
-        title = 'Pengembalian barang';
-      }
-
-      final time = schedule.scheduledTime.toLocal();
-      final date = _formatDate(time);
-      final hour = time.hour.toString().padLeft(2, '0');
-      final minute = time.minute.toString().padLeft(2, '0');
-
-      String location;
-
-      try {
-        location = await widget.service.fetchCodLocation(
-          schedule.locationId,
-        );
-      } on LoanApiException catch (error) {
-        if (error.statusCode == 401) rethrow;
-
-        location = 'Informasi lokasi tidak tersedia.';
-      }
-
-      String information = '$title\n$date, $hour:$minute\n$location';
-      if (schedule.notes.isNotEmpty) {
-        information += '\nCatatan: ${schedule.notes}';
-      }
-
-      results.add(information);
-    }
-
-    return results;
   }
 
   // Menampilkan jadwal COD.

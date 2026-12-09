@@ -390,6 +390,8 @@ class LoanService {
         statusCode: response.statusCode,
       );
     }
+
+    return response;
   }
 
   // Kirim satu tindakan perubahan status ke Django
