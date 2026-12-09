@@ -99,12 +99,31 @@ class LoanApiException implements Exception {
 }
 
 class LoanService {
-  LoanService({required http.Client client}) : _client = client;
+  LoanService({
+    required http.Client client, 
+    this.token,
+    this.onUnauthorized,
+  }) : _client = client;
 
   final http.Client _client;
+  final String? token;
+  final void Function()? onUnauthorized;
 
   static final String _baseUrl = ApiConfig.baseUrl.replaceFirst(RegExp(r'/+$'), '');
   static final Uri _loansUri = Uri.parse('$_baseUrl/api/loans/');
+
+  Map<String, String> _headers() {
+    final headers = {
+      'Accept': 'application/json',
+    };
+
+    final currentToken = token;
+    if (currentToken != null && currentToken.isNotEmpty) {
+      headers['Authorization'] = 'Token $currentToken';
+    }
+
+    return headers;
+  }
 
   Future<LoanPage> fetchLoans({required LoanRole role, String? status, int page = 1,}) {
     final uri = _loansUri.replace(
@@ -129,7 +148,7 @@ class LoanService {
     try {
       response = await _client.get(
         uri, 
-        headers: {'Accept': 'application/json'}, 
+        headers: _headers(), 
       ).timeout(ApiConfig.timeout);
     } on TimeoutException {
       throw const LoanApiException('Server terlalu lama merespons');
@@ -152,6 +171,11 @@ class LoanService {
   }
 
   String _errorMessage(http.Response response) {
+    if (response.statusCode == 401) { // Token tidak valid atau sudah tidak berlaku
+      onUnauthorized?.call();
+      return 'Sesi tidak valid, silakan masuk kembali';
+    }
+
     try {
       final body = jsonDecode(utf8.decode(response.bodyBytes));
 
@@ -180,10 +204,8 @@ class LoanService {
 
   // Header untuk request yang mengubah data
   Map<String, String> _writeHeaders(Uri uri) {
-    final header = {
-      'Accept': 'application/json',
-      'Content-Type': 'application/json',
-    };
+    final header = _headers();
+    header['Content-Type'] = 'application/json';
     final csrfToken = readLoanCsrfToken(uri);
     
     if (csrfToken != null && csrfToken.isNotEmpty) {

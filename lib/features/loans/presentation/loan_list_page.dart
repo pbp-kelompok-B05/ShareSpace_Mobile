@@ -3,6 +3,8 @@ import 'package:http/http.dart' as http;
 import 'package:sharespace_mobile/features/loans/data/loan_request.dart';
 import '../data/loan_service.dart';
 import 'loan_detail_page.dart';
+import 'package:provider/provider.dart';
+import '../../../services/auth_state.dart';
 
 String getLoanRoleTitle(LoanRole role) {
   if (role == LoanRole.borrower) return 'Sebagai peminjam.';
@@ -10,10 +12,16 @@ String getLoanRoleTitle(LoanRole role) {
 }
 
 class LoanListPage extends StatefulWidget {
-  const LoanListPage({super.key, required this.role, this.client});
+  const LoanListPage({
+    super.key, 
+    required this.role, 
+    this.client, 
+    this.token,
+  });
 
   final LoanRole role;
   final http.Client? client;
+  final String? token;
 
   @override
   State<LoanListPage> createState() => _LoanListPage();
@@ -32,6 +40,7 @@ class _LoanListPage extends State<LoanListPage> {
 
   int _page = 1;
   String _status = '';
+  bool _handlingUnauthorized = false;
   http.Client? _localClient;
   late final LoanService _service;
   late Future<LoanPage> _loans;
@@ -40,17 +49,53 @@ class _LoanListPage extends State<LoanListPage> {
   @override
   void initState() {
     super.initState();
-    final sharedClient = widget.client;
+    http.Client? client = widget.client;
 
-    if (sharedClient != null) {
-      _service = LoanService(client: sharedClient);
-    } else {
-      final client = http.Client();
+    if (client == null) { // Buat client sendiri apabila belum tersedia
+      client = http.Client();
       _localClient = client;
-      _service = LoanService(client: client);
     }
 
-    _loans = _fetchLoans();
+    _service = LoanService( // Siapkan service dengan token pengguna
+      client: client,
+      token: widget.token, // BARU
+      onUnauthorized: _handleUnauthorized, // BARU
+    );
+
+    _loans = _fetchLoans(); // Ambil daftar transaksi
+  }
+
+  // Menangani sesi login yang sudah tidak valid
+  Future<void> _handleUnauthorized() async {
+    if (!mounted || _handlingUnauthorized) return;
+    final auth = context.read<AuthState?>();
+
+    // Pastikan respons berasal dari sesi yang masih digunakan.
+    if (auth == null || widget.token == null) return;
+    if (auth.token != widget.token) return;
+
+    _handlingUnauthorized = true;
+    final listRoute = ModalRoute.of(context);
+    await auth.logout(); // Bersihkan sesi melalui modul Auth.
+
+    if (!mounted || listRoute == null || !listRoute.isActive) {
+      return;
+    }
+
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+
+    navigator.popUntil((route) => route == listRoute); // Tutup halaman detail atau form yang sedang terbuka
+
+    if (navigator.canPop()) { // Kembali ke halaman pemilihan peran
+      navigator.pop();
+    }
+
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('Sesi berakhir. Silakan masuk kembali.'),
+      ),
+    );
   }
 
   // Fetch data

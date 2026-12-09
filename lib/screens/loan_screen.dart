@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import '../features/loans/data/loan_service.dart';
 import '../features/loans/presentation/loan_list_page.dart';
-
-void main() => runApp(const MaterialApp(home: LoanScreen()));
+import 'package:provider/provider.dart';
+import '../widgets/auth_guard.dart';
 
 class LoanScreen extends StatelessWidget {
   const LoanScreen({super.key, this.showAppBar = true});
@@ -46,20 +46,35 @@ class _LoanRole extends StatelessWidget {
   final IconData icon;
   final LoanRole role;
 
+  Future _openLoanList(BuildContext context) async {
+    // Periksa pengguna sudah login
+    final loggedIn = await ensureLoggedIn(context);
+    if (!context.mounted || !loggedIn) return;
+
+    // Ambil token dari Auth
+    final token = context.read().token;
+    if (token == null || token.isEmpty) return;
+
+    Navigator.push( // Buka daftar transaksi
+      context,
+      MaterialPageRoute(
+        builder: (context) {
+          return LoanListPage(
+            role: role,
+            token: token,
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListTile(
       leading: Icon(icon),
       title: Text(title),
       trailing: const Icon(Icons.chevron_right),
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => LoanListPage(role: role),
-          ),
-        );
-      },
+      onTap: () => _openLoanList(context),
     );
   }
 }
