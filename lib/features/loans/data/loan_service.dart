@@ -1,3 +1,4 @@
+
 import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
@@ -102,7 +103,7 @@ class LoanApiException implements Exception {
 
 class LoanService {
   LoanService({
-    required this._client, 
+    required this._client,
     this.token,
     this.onUnauthorized,
   });

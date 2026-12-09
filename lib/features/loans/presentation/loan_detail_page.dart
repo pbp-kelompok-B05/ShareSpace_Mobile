@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../data/loan_request.dart';
@@ -133,22 +134,27 @@ class _LoanDetailPageState extends State<LoanDetailPage> {
     return answer == true;
   }
 
-  Future _runAction(LoanRequest loan, LoanAction action) async {
+  Future<void> _runAction(LoanRequest loan, LoanAction action) async {
     if (_actionInProgress) return;
+
+    // Minta konfirmasi sebelum masuk ke keadaan loading. Dengan demikian,
+    // pengguna tetap dapat membatalkan dialog tanpa mengunci halaman.
+    final confirmed = await _confirmAction(loan, action);
+    if (!mounted || !confirmed || _actionInProgress) return;
 
     setState(() {
       _actionInProgress = true;
     });
 
     try {
-      final confirmed = await _confirmAction(loan, action); // Tunggu keputusan pengguna.
-      if (!mounted || !confirmed) return;
-      await widget.service.performAction(loan.id, action); // Kirim tindakan yang dipilih ke Django.
+      await widget.service.performAction(loan.id, action);
       if (mounted) {
         _refreshTransaction(action.successText);
       }
     } on LoanApiException catch (error) {
       if (mounted) {
+        // Termasuk HTTP 409: status di server mungkin sudah berubah.
+        // Muat ulang detail agar tombol dan status mengikuti kondisi terbaru.
         _refreshTransaction(error.message);
       }
     } finally {
