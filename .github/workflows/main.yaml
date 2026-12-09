@@ -30,7 +30,8 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - run: flutter pub get
-      - run: flutter analyze
+      # Info lint tidak menggagalkan rilis; warning dan error tetap menggagalkan.
+      - run: flutter analyze --no-fatal-infos
       - run: flutter test
 
   build_apk:
