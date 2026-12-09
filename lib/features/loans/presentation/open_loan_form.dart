@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-
 import '../data/loan_request.dart';
 import '../data/loan_service.dart';
 import 'loan_detail_page.dart';
@@ -10,6 +9,7 @@ Future openLoanForm({
   required int itemId,
   required String itemName,
   required LoanService service,
+  VoidCallback? onCreated,
 }) async {
   // Buka form pengajuan.
   final loan = await Navigator.push<LoanRequest>(
@@ -27,6 +27,8 @@ Future openLoanForm({
 
   if (!context.mounted || loan == null) return;
 
+  onCreated?.call();
+
   // Tampilkan pesan keberhasilan.
   ScaffoldMessenger.of(context).showSnackBar(
     const SnackBar(content: Text('Pengajuan peminjaman berhasil dikirim.')),
@@ -37,7 +39,7 @@ Future openLoanForm({
     context,
     MaterialPageRoute(
       builder: (context) {
-        return LoanDetailPage(loanId: loan.id, service: service);
+        return LoanDetailPage(loanId: loan.id, service: service, onChanged: onCreated);
       },
     ),
   );

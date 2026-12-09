@@ -184,7 +184,7 @@ class LoanService {
         if (detail is String) return detail;
 
         // Django mengirim kesalahan filter sebagai {"status": ["..."]} atau {"role": ["..."]}.
-        for (final field in ['item', 'start_date', 'due_date', 'notes', 'status', 'role', 'non_field_errors']) {
+        for (final field in ['item', 'start_date', 'due_date', 'notes', 'status', 'role', 'g-recaptcha-response', 'non_field_errors']) {
           final errors = body[field];
           if (errors is List && errors.isNotEmpty) {
             return errors.first.toString();
@@ -319,7 +319,7 @@ class LoanService {
       throw const LoanApiException('Server belum memberi konfirmasi. Periksa kembali transaksi.');
     }
 
-    if (response.statusCode != 200) {
+    if (response.statusCode != expectedStatus) {
       throw LoanApiException(
         _errorMessage(response),
         statusCode: response.statusCode,

@@ -5,10 +5,13 @@ import '../data/loan_service.dart';
 import 'loan_detail_page.dart';
 import 'package:provider/provider.dart';
 import '../../../services/auth_state.dart';
+import '../../items/data/item.dart';
+import 'loan_item_picker_page.dart';
+import 'open_loan_form.dart';
 
 String getLoanRoleTitle(LoanRole role) {
   if (role == LoanRole.borrower) return 'Sebagai peminjam.';
-  return 'Sebagai pemilik.';
+  return 'Sebagai pemilik barang.';
 }
 
 class LoanListPage extends StatefulWidget {
@@ -116,6 +119,57 @@ class _LoanListPage extends State<LoanListPage> {
     });
   }
 
+  // Memilih barang dan membuka form pengajuan.
+  Future _requestLoan() async {
+    final auth = context.read<AuthState>();
+    final username = auth.cachedProfile?.username ?? auth.username;
+
+    if (username == null || username.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Silakan login terlebih dahulu.'),
+        ),
+      );
+      return;
+    }
+
+    // Buka halaman pemilihan barang.
+    final item = await Navigator.push<Item>(
+      context,
+      MaterialPageRoute(
+        builder: (context) {
+          return LoanItemPickerPage(
+            username: username,
+          );
+        },
+      ),
+    );
+
+    // Pengguna membatalkan pemilihan barang.
+    if (!mounted || item == null) return;
+
+    // Buka form pengajuan.
+    await openLoanForm(
+      context: context,
+      itemId: item.id,
+      itemName: item.name,
+      service: _service,
+      onCreated: () {
+        if (mounted) {
+          _loadPage(1, status: '');
+        }
+      },
+    );
+  }
+
+  Widget _buildRequestButton() {
+    return FilledButton.icon(
+      onPressed: _requestLoan,
+      icon: const Icon(Icons.add),
+      label: const Text('Ajukan peminjaman'),
+    );
+  }
+
   @override
   void dispose() {
     _localClient?.close();
@@ -130,11 +184,16 @@ class _LoanListPage extends State<LoanListPage> {
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (widget.role == LoanRole.borrower) ...[
+              _buildRequestButton(),
+              const SizedBox(height: 16),
+            ],
             _buildFilter(),
             const SizedBox(height: 12),
             Expanded(
-              child: FutureBuilder(
+              child: FutureBuilder<LoanPage>(
                 future: _loans, 
                 builder: _buildResult,
               )
@@ -194,10 +253,16 @@ class _LoanListPage extends State<LoanListPage> {
     if (loanPage.results.isEmpty) { // Kosong
       String message = 'Belum ada transaksi peminjaman.';
       if (_status.isNotEmpty) {
-        message = 'Tidak ada transaksi dengan status $_status';
+        final label = statusLabels[_status];
+        message = 'Tidak ada transaksi dengan status $label';
       } 
 
-      return Center(child: Text(message));
+      return Center(
+        child: Text(
+          message,
+          textAlign: TextAlign.center,
+        ),
+      );
     }    
 
     // Transaksi ada, tampilkan

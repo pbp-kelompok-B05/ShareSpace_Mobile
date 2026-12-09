@@ -3,6 +3,7 @@ import '../features/loans/data/loan_service.dart';
 import '../features/loans/presentation/loan_list_page.dart';
 import 'package:provider/provider.dart';
 import '../widgets/auth_guard.dart';
+import '../services/auth_state.dart';
 
 class LoanScreen extends StatelessWidget {
   const LoanScreen({super.key, this.showAppBar = true});
@@ -52,7 +53,7 @@ class _LoanRole extends StatelessWidget {
     if (!context.mounted || !loggedIn) return;
 
     // Ambil token dari Auth
-    final token = context.read().token;
+    final token = context.read<AuthState>().token;
     if (token == null || token.isEmpty) return;
 
     Navigator.push( // Buka daftar transaksi
