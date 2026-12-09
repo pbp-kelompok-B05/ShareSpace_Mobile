@@ -140,6 +140,7 @@ Respons dipaginasi (`CODPlacesPagination`), bukan array polos.
 | `POST` | `/api/loans/<uuid:pk>/mark-borrowed/` | Pemilik barang terkait | Mencatat penyerahan barang dengan mengubah status `approved` menjadi `borrowed`. |
 | `POST` | `/api/loans/<uuid:pk>/request-return/` | Peminjam terkait | Mengajukan pengembalian barang pada transaksi berstatus `borrowed`. |
 | `POST` | `/api/loans/<uuid:pk>/complete/` | Pemilik barang terkait | Mengonfirmasi pengembalian, menyelesaikan transaksi, dan membuat barang tersedia kembali jika belum dihapus. |
+| `GET` | `/loans/mobile/recaptcha/` | Publik | Halaman HTML reCAPTCHA untuk klien mobile (bukan endpoint JSON). Menghasilkan token untuk `g-recaptcha-response` pada `POST /api/loans/`. Flutter Web memakai `?platform=web`. |
 
 #### Modul 5 — Review, Reputasi & Laporan (`/api/review/`)
 
@@ -261,6 +262,15 @@ flutter run --dart-define=API_BASE_URL=https://maximus-quinn-sharespace.pws.cs.u
 - **Cakupan bantuan AI:** perancangan kerangka awal aplikasi (`AppShell`, `AppDrawer`, `AppTheme`, `ApiConfig`), implementasi lapisan data (`Item`, `ItemDraft`, `ItemCache`, `ItemService`) dan UI Modul 2 (`ItemsPage`, `ItemDetailPage`, `ItemFormPage`, `ItemsFilterBar`, `ItemsListView`), penyusunan unit/widget test dengan `MockClient`, integrasi `AuthState` di `AppShell`, serta asistensi review PR.
 - **Verifikasi & keterbatasan:** seluruh kode ditinjau, disesuaikan dengan kontrak serializer/view Django di repo `ShareSpace`, dan diverifikasi melalui `flutter analyze` serta rangkaian `flutter test`. Beberapa koreksi yang ditemukan saat pengujian (mis. `PopScope.canPop` saat form berubah, `ParentDataWidget` pada tata letak satu kolom, dan penyesuaian penanganan `401`/`403`) diperbaiki sebelum penggabungan ke `dev`.
 
+### Fadhil Abdurrohman — Modul 3 (Loan Transaction)
+
+- **Alat:** asisten AI ChatGPT dan Claude, digunakan sebagai pendamping selama pengembangan modul Loan pada Flutter.
+- **Cara pakai:** AI diminta membantu memahami struktur API backend Django REST Framework dan meninjau kebutuhan model data sebelum implementasi. Pengerjaan dilakukan secara bertahap, mulai dari model, integrasi service, hingga alur transaksi peminjaman. Setiap perubahan ditinjau kembali sebelum dimasukkan ke commit.
+- **Yang dibantu AI:** merancang struktur model `LoanRequest` dan `LoanSchedule`, mengimplementasikan pemetaan JSON menggunakan `fromJson()`, membantu memahami atribut transaksi peminjaman, integrasi `LoanService` dengan API, validasi formulir pengajuan, serta penanganan respons dan error dari backend.
+- **Keputusan saya:** struktur model mengikuti respons API Django REST Framework agar konsisten antara frontend dan backend. Data transaksi mencakup identitas barang, pemilik, peminjam, tanggal peminjaman, status transaksi, permintaan pengembalian, dan tindakan yang tersedia. Informasi jadwal COD dipisahkan ke dalam model `LoanSchedule` agar tanggung jawab masing-masing model tetap jelas.
+- **Verifikasi:** melakukan pemeriksaan kesesuaian pemetaan atribut JSON dengan respons API, meninjau integrasi model dengan `LoanService` dan halaman peminjaman, serta menggunakan unit test dan widget test pada modul Loan untuk membantu memeriksa perilaku aplikasi.
+- **Keterbatasan dan koreksi:** saran AI tidak selalu sesuai dengan struktur respons backend dan implementasi yang sudah ada. Beberapa bagian perlu disesuaikan kembali, terutama terkait tipe data, atribut nullable, parsing tanggal, dan penanganan respons API. Seluruh perubahan tetap ditinjau secara manual sebelum digunakan.
+
 ### Maximus Quinn Hertada — Modul 5 (Review, Reputasi & Laporan)
 
 - **Alat:** asisten AI Hermes Agent dengan model Claude (Anthropic), dipakai di terminal dan editor.
@@ -312,4 +322,5 @@ Tanggung jawab atas hasil akhir ada pada penulis.
 **Link chat AI**
 - https://claude.ai/share/33009b08-83ca-4ae3-902f-240a3181684f
 - https://share.gemini.google/YB0xUQB9eNFO
-
+- https://chatgpt.com/share/6b194be7-0b14-83ec-88cf-5c45cd9e130c
+- https://claude.ai/share/55104658-69d6-4886-a3b4-b7f7e4e11478

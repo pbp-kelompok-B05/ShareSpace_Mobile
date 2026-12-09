@@ -2,17 +2,29 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:sharespace_mobile/features/loans/data/loan_request.dart';
 import '../data/loan_service.dart';
+import 'loan_detail_page.dart';
+import 'package:provider/provider.dart';
+import '../../../services/auth_state.dart';
+import '../../items/data/item.dart';
+import 'loan_item_picker_page.dart';
+import 'open_loan_form.dart';
 
 String getLoanRoleTitle(LoanRole role) {
   if (role == LoanRole.borrower) return 'Sebagai peminjam.';
-  return 'Sebagai pemilik.';
+  return 'Sebagai pemilik barang.';
 }
 
 class LoanListPage extends StatefulWidget {
-  const LoanListPage({super.key, required this.role, this.client});
+  const LoanListPage({
+    super.key, 
+    required this.role, 
+    this.client, 
+    this.token,
+  });
 
   final LoanRole role;
   final http.Client? client;
+  final String? token;
 
   @override
   State<LoanListPage> createState() => _LoanListPage();
@@ -22,8 +34,8 @@ class _LoanListPage extends State<LoanListPage> {
   static const statusLabels = {
     '': 'Semua status',
     'pending': 'Menunggu konfirmasi',
-    'apporved': 'Disetujui',
-    'borrowed': 'Dipinjam',
+    'approved': 'Disetujui',
+    'borrowed': 'Sedang dipinjam',
     'completed': 'Selesai',
     'rejected': 'Ditolak',
     'cancelled': 'Dibatalkan',
@@ -31,6 +43,7 @@ class _LoanListPage extends State<LoanListPage> {
 
   int _page = 1;
   String _status = '';
+  bool _handlingUnauthorized = false;
   http.Client? _localClient;
   late final LoanService _service;
   late Future<LoanPage> _loans;
@@ -39,26 +52,75 @@ class _LoanListPage extends State<LoanListPage> {
   @override
   void initState() {
     super.initState();
-    final sharedClient = widget.client;
+    http.Client? client = widget.client;
 
-    if (sharedClient != null) {
-      _service = LoanService(client: sharedClient);
-    } else {
-      final client = http.Client();
+    if (client == null) { // Buat client sendiri apabila belum tersedia
+      client = http.Client();
       _localClient = client;
-      _service = LoanService(client: client);
     }
 
-    _loans = _fetchLoans();
+    _service = LoanService( // Siapkan service dengan token pengguna
+      client: client,
+      token: widget.token, // BARU
+      onUnauthorized: _handleUnauthorized, // BARU
+    );
+
+    _loans = _fetchLoans(); // Ambil daftar transaksi
+  }
+
+  // Menangani sesi login yang sudah tidak valid
+  Future<void> _handleUnauthorized() async {
+    if (!mounted || _handlingUnauthorized) return;
+    final auth = context.read<AuthState?>();
+
+    // Pastikan respons berasal dari sesi yang masih digunakan.
+    if (auth == null || widget.token == null) return;
+    if (auth.token != widget.token) return;
+
+    _handlingUnauthorized = true;
+    final listRoute = ModalRoute.of(context);
+    await auth.logout(); // Bersihkan sesi melalui modul Auth.
+
+    if (!mounted || listRoute == null || !listRoute.isActive) {
+      return;
+    }
+
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+
+    navigator.popUntil((route) => route == listRoute); // Tutup halaman detail atau form yang sedang terbuka
+
+    if (navigator.canPop()) { // Kembali ke halaman pemilihan peran
+      navigator.pop();
+    }
+
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('Sesi berakhir. Silakan masuk kembali.'),
+      ),
+    );
   }
 
   // Fetch data
-  Future<LoanPage> _fetchLoans() {
-    return _service.fetchLoans(
-      role: widget.role,
-      status: _status,
-      page: _page,
-    );
+  Future<LoanPage> _fetchLoans() async {
+    try {
+      return await _service.fetchLoans(
+        role: widget.role,
+        status: _status,
+        page: _page,
+      );
+    } on LoanApiException catch (error) {
+      // Halaman terakhir bisa hilang (mis. transaksi dibatalkan): DRF 404.
+      if (error.statusCode == 404 && _page > 1) {
+        _page = 1;
+        return _service.fetchLoans(
+          role: widget.role,
+          status: _status,
+          page: 1,
+        );
+      }
+      rethrow;
+    }
   }
 
   // Ambil ulang data saat filter atau halaman berubah
@@ -68,6 +130,57 @@ class _LoanListPage extends State<LoanListPage> {
       if (status != null) _status = status;
       _loans = _fetchLoans();
     });
+  }
+
+  // Memilih barang dan membuka form pengajuan.
+  Future _requestLoan() async {
+    final auth = context.read<AuthState>();
+    final username = auth.cachedProfile?.username ?? auth.username;
+
+    if (username == null || username.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Silakan login terlebih dahulu.'),
+        ),
+      );
+      return;
+    }
+
+    // Buka halaman pemilihan barang.
+    final item = await Navigator.push<Item>(
+      context,
+      MaterialPageRoute(
+        builder: (context) {
+          return LoanItemPickerPage(
+            username: username,
+          );
+        },
+      ),
+    );
+
+    // Pengguna membatalkan pemilihan barang.
+    if (!mounted || item == null) return;
+
+    // Buka form pengajuan.
+    await openLoanForm(
+      context: context,
+      itemId: item.id,
+      itemName: item.name,
+      service: _service,
+      onCreated: () {
+        if (mounted) {
+          _loadPage(1, status: '');
+        }
+      },
+    );
+  }
+
+  Widget _buildRequestButton() {
+    return FilledButton.icon(
+      onPressed: _requestLoan,
+      icon: const Icon(Icons.add),
+      label: const Text('Ajukan peminjaman'),
+    );
   }
 
   @override
@@ -84,11 +197,16 @@ class _LoanListPage extends State<LoanListPage> {
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (widget.role == LoanRole.borrower) ...[
+              _buildRequestButton(),
+              const SizedBox(height: 16),
+            ],
             _buildFilter(),
             const SizedBox(height: 12),
             Expanded(
-              child: FutureBuilder(
+              child: FutureBuilder<LoanPage>(
                 future: _loans, 
                 builder: _buildResult,
               )
@@ -148,10 +266,16 @@ class _LoanListPage extends State<LoanListPage> {
     if (loanPage.results.isEmpty) { // Kosong
       String message = 'Belum ada transaksi peminjaman.';
       if (_status.isNotEmpty) {
-        message = 'Tidak ada transaksi dengan status $_status';
+        final label = statusLabels[_status];
+        message = 'Tidak ada transaksi dengan status $label';
       } 
 
-      return Center(child: Text(message));
+      return Center(
+        child: Text(
+          message,
+          textAlign: TextAlign.center,
+        ),
+      );
     }    
 
     // Transaksi ada, tampilkan
@@ -183,13 +307,27 @@ class _LoanListPage extends State<LoanListPage> {
     if (widget.role == LoanRole.borrower) {
       contact = 'Pemilik: ${loan.ownerName}';
     } else {
-      contact = 'Pemilik: ${loan.borrowerName}';
+      contact = 'Peminjam: ${loan.borrowerName}';
     }
 
     return ListTile(
       title: Text(loan.itemName),
       subtitle: Text('$contact\n${loan.statusLabel}'),
       isThreeLine: true,
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () {
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (context) {
+              return LoanDetailPage(
+                loanId: loan.id, 
+                service: _service, 
+                onChanged: () => _loadPage(_page)
+              );
+            }
+          )
+        );
+      },
     );
   }
 
