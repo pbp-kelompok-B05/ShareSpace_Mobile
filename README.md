@@ -258,3 +258,47 @@ flutter run --dart-define=API_BASE_URL=https://maximus-quinn-sharespace.pws.cs.u
 - **Keputusan saya:** cakupan modul mengikuti PTS; aturan bisnis (ulasan hanya untuk transaksi selesai, laporan hanya bisa diubah selama Menunggu) memakai aturan model yang sama dengan versi web; login memakai token dari Modul 1 agar seragam dengan modul lain.
 - **Verifikasi:** tes Django app `review` dan suite penuh, `flutter test` dan `flutter analyze`, serta uji `ReviewService` langsung ke server Django lokal (tulis ulasan, ubah, laporan 400/201, hapus, dan token salah → 401).
 - **Keterbatasan dan koreksi:** widget test menemukan bug `setState` pada tombol refresh dan filter, lalu sudah diperbaiki. AI sempat salah menyimpulkan tes `authentication` macet, padahal hanya lambat karena hashing password. AI juga sempat memformat ulang file modul lain dengan `dart format`; perubahan itu dibatalkan sebelum commit. Tampilan di perangkat tetap saya cek manual.
+
+
+### Muhammad Taufiq Ramadhan - Modul 4(cod location)
+
+**Alat yang digunakan:** Claude (Anthropic) dan Gemini Ai melalui antarmuka chat, selama pengerjaan
+Modul 4 (Lokasi COD & Jadwal Pengambilan) Proyek ShareSpace.
+
+| Bagian pekerjaan | Bantuan AI | Peran penulis |
+|---|---|---|
+| Debugging peta dan pencarian tempat (Overpass API, tile Leaflet) | Menganalisis tangkapan layar dan log galat (timeout, 406, 502/504, 403 tile, 404 skrip CDN), serta mengusulkan perbaikan (referrer policy, versi library yang dipatok, penggantian tile ke OpenFreeMap) | Menjalankan setiap uji, mengirim hasilnya, dan menerapkan atau menolak usulan |
+| Rancangan penyimpanan data tempat | Mengusulkan pendekatan *pre-fetching* ke database sendiri, serta menulis draf model `Place`, skrip pengunduh data, *management command* `import_places`, dan view pencarian terdekat (bounding box + Haversine) dengan kategori minimarket, mall, dan tempat ibadah | Memutuskan pendekatan, menjalankan pengunduhan dan impor, menyesuaikan dengan proyek, dan memverifikasi data di PWS lewat endpoint API |
+| Aplikasi Flutter | Menulis draf model Dart (`CodLocation`, `Place`) dan klien API, serta memperbaiki galat kompilasi pada `cod_api_client.dart` (argumen tipe generik hilang) | Menyesuaikan dengan struktur folder dan konvensi kelompok, menyambungkan ke endpoint DRF, dan menguji di aplikasi |
+| Endpoint DRF & halaman web Django | Membantu menyusun serializer dan endpoint DRF untuk CRUD lokasi, pencarian tempat, dan jadwal peminjaman (/api/cod/...), serta draf template HTML MVT dengan tampilan peta Leaflet | Menyesuaikan logika dengan modul peminjaman kelompok, menguji seluruh alur CRUD di peramban dan API, serta memverifikasi integrasinya |
+
+**Pernyataan:** Seluruh keluaran AI telah ditinjau, diuji, dan disesuaikan oleh penulis.
+Tanggung jawab atas hasil akhir ada pada penulis.
+
+### Kekurangan dan keterbatasan AI yang ditemui
+
+1. **Tidak dapat menjalankan atau menguji kode di proyek.** AI tidak punya akses ke
+   repositori, PWS, atau lingkungan Flutter/Django kami, sehingga semua kode Django dan
+   Dart belum pernah dikompilasi atau dijalankan oleh AI. Contohnya, kode klien API
+   sempat berisi galat kompilasi yang baru ketahuan setelah dijalankan penulis.
+2. **Diagnosis awal bisa keliru.** Galat Overpass mula-mula dikira karena server sibuk.
+   Setelah diuji, ternyata ada penolakan karena identitas klien (HTTP 406), lalu
+   server memang bermasalah (502/504), sehingga solusi akhirnya berganti ke database
+   sendiri. AI juga sempat menyatakan bahwa endpoint dapat dibaca tanpa login, padahal
+   itu hanya terlihat benar karena browser sedang login.
+3. **Menebak informasi yang tidak ada di depannya.** Alamat endpoint dan nama parameter
+   pencarian (`category/lat/lon`) yang diusulkan ternyata berbeda dari yang dipakai
+   backend (`kind/latitude/longitude`), dan struktur folder yang diusulkan awalnya tidak
+   sesuai dengan konvensi kelompok. Kesalahan baru terlihat setelah dibandingkan dengan
+   dokumentasi dan kode asli.
+4. **Informasi bisa kedaluwarsa atau belum terverifikasi.** Status server publik,
+   versi library, dan kebijakan layanan eksternal (tile peta, Overpass) dapat berubah,
+   sehingga beberapa usulan harus dicek ulang.
+5. **Kode meyakinkan belum tentu benar.** Hasil AI tetap perlu *code review*, uji,
+   dan pemeriksaan keamanan (kredensial, `DEBUG`, token), serta pemahaman penulis atas
+   kode yang dikumpulkan.
+
+**Link chat AI**
+- https://claude.ai/share/33009b08-83ca-4ae3-902f-240a3181684f
+- https://share.gemini.google/YB0xUQB9eNFO
+

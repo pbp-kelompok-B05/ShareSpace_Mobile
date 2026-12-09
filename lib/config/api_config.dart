@@ -35,6 +35,21 @@ class ApiConfig {
   /// Endpoint Modul 2 (app `items` di Django).
   static const String itemsPath = '/api/v1/items/';
 
+  /// Endpoint Modul 4 (app `cod_location` di Django).
+  static const String codLocationsPath = '/api/cod/locations/';
+  static const String codPlacesPath = '/api/cod/places/';
+  static const String codLoansPath = '/api/cod/loans/';
+  static const String codSchedulesPath = '/api/cod/schedules/';
+
+  static String codLocationDetailPath(String locationId) =>
+      '$codLocationsPath$locationId/';
+
+  static String codLoanSchedulesPath(String loanId) =>
+      '$codLoansPath$loanId/schedules/';
+
+  static String codScheduleDetailPath(String scheduleId) =>
+      '$codSchedulesPath$scheduleId/';
+
   /// Prefiks endpoint Modul 5 (app `review` di Django).
   static const String reviewPath = '/api/review/';
 }

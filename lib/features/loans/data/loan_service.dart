@@ -4,6 +4,8 @@ import 'package:http/http.dart' as http;
 import '../../../config/api_config.dart';
 import 'loan_request.dart';
 import 'loan_csrf.dart' if (dart.library.js_interop) 'loan_csrf_web.dart';
+import 'loan_schedule.dart';
+import '../../review/data/review_service.dart';
 
 enum LoanRole {
   borrower,
@@ -108,6 +110,7 @@ class LoanService {
   final http.Client _client;
   final String? token;
   final void Function()? onUnauthorized;
+  late final ReviewService reviewService = ReviewService(client: _client);
 
   static final String _baseUrl = ApiConfig.baseUrl.replaceFirst(RegExp(r'/+$'), '');
   static final Uri _loansUri = Uri.parse('$_baseUrl/api/loans/');
@@ -143,30 +146,92 @@ class LoanService {
     return _get(uri, LoanRequest.fromJson);
   }
 
-  Future<T> _get<T> (Uri uri, T Function(Map<String, dynamic>) fromJson) async {
+  // Mengambil jadwal COD berdasarkan ID transaksi.
+  Future<List<LoanSchedule>> fetchLoanSchedules(String loanId) {
+    final id = Uri.encodeComponent(loanId);
+    final uri = Uri.parse('$_baseUrl/api/cod/loans/$id/schedules/');
+
+    return _getJson(uri, (body) {
+      final List<dynamic> rows;
+
+      if (body is List) {
+        rows = body;
+      } else {
+        final data = body as Map<String, dynamic>;
+        rows = data['results'] as List<dynamic>;
+      }
+
+      final schedules = <LoanSchedule>[];
+
+      for (final row in rows) {
+        schedules.add(
+          LoanSchedule.fromJson(row as Map<String, dynamic>),
+        );
+      }
+
+      return schedules;
+    });
+  }
+
+  // Mengambil informasi lokasi COD.
+  Future<String> fetchCodLocation(String locationId) {
+    final id = Uri.encodeComponent(locationId);
+
+    final uri = Uri.parse('$_baseUrl/api/cod/locations/$id/');
+
+    return _get(uri, (data) {
+      final name = data['name'] as String;
+      final address = data['address'] as String;
+
+      return '$name\n$address';
+    });
+  }
+
+  // Mengambil respons berbentuk objek JSON.
+  Future<T> _get<T>(Uri uri, T Function(Map<String, dynamic>) fromJson) {
+    return _getJson(uri, (body) {
+      return fromJson(body as Map<String, dynamic>);
+    });
+  }
+
+  // Mengambil respons JSON berupa objek atau daftar.
+  Future<T> _getJson<T>(Uri uri, T Function(Object?) fromJson) async {
     final http.Response response;
+
     try {
       response = await _client.get(
-        uri, 
-        headers: _headers(), 
+        uri,
+        headers: _headers(),
       ).timeout(ApiConfig.timeout);
     } on TimeoutException {
-      throw const LoanApiException('Server terlalu lama merespons');
+      throw const LoanApiException(
+        'Server terlalu lama merespons.',
+      );
     } on http.ClientException {
-      throw const LoanApiException('Tidak dapat terhubung ke server');
+      throw const LoanApiException(
+        'Tidak dapat terhubung ke server.',
+      );
     }
 
     if (response.statusCode != 200) {
-      throw LoanApiException(_errorMessage(response), statusCode: response.statusCode);
+      throw LoanApiException(
+        _errorMessage(response),
+        statusCode: response.statusCode,
+      );
     }
 
     try {
       final body = jsonDecode(utf8.decode(response.bodyBytes));
-      return fromJson(body as Map<String, dynamic>);
+
+      return fromJson(body);
     } on FormatException {
-      throw const LoanApiException('Format data transaksi tidak valid.');
+      throw const LoanApiException(
+        'Format data tidak valid.',
+      );
     } on TypeError {
-      throw const LoanApiException('Struktur data transaksi tidak sesuai.');
+      throw const LoanApiException(
+        'Struktur data tidak sesuai.',
+      );
     }
   }
 
