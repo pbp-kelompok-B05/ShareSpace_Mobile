@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
-
-void main() => runApp(const MaterialApp(home: LoanScreen()));
+import '../features/loans/data/loan_service.dart';
+import '../features/loans/presentation/loan_list_page.dart';
+import 'package:provider/provider.dart';
+import '../widgets/auth_guard.dart';
+import '../services/auth_state.dart';
 
 class LoanScreen extends StatelessWidget {
   const LoanScreen({super.key, this.showAppBar = true});
@@ -10,27 +13,19 @@ class LoanScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final content = ListView(
-      children: const [
-        _LoanRole(
-          title: 'Sebagai peminjam',
-          icon: Icons.person_outline,
-          steps: [
-            'Ajukan peminjaman dengan memilih barang dan tanggal peminjaman.',
-            'Pantau status pengajuan. Selama masih menunggu, pengajuan dapat diubah atau dibatalkan.',
-            'Setelah selesai menggunakan barang, ajukan pengembalian kepada pemilik.',
-          ],
-        ),
-        _LoanRole(
-          title: 'Sebagai pemilik barang',
-          icon: Icons.inventory_2_outlined,
-          steps: [
-            'Tinjau pengajuan untuk barang milikmu, lalu setujui atau tolak.',
-            'Setelah barang diserahkan, tandai barang sebagai dipinjam.',
-            'Konfirmasi pengembalian setelah barang diterima kembali.',
-          ],
-        ),
-      ],
-    );
+    children: const [
+      _LoanRole(
+        title: 'Sebagai peminjam',
+        icon: Icons.person_outline,
+        role: LoanRole.borrower,
+      ),
+      _LoanRole(
+        title: 'Sebagai pemilik barang',
+        icon: Icons.inventory_2_outlined,
+        role: LoanRole.lender,
+      ),
+    ],
+  );
 
     if (!showAppBar) return content;
 
@@ -45,12 +40,34 @@ class _LoanRole extends StatelessWidget {
   const _LoanRole({
     required this.title,
     required this.icon,
-    required this.steps,
+    required this.role,
   });
 
   final String title;
   final IconData icon;
-  final List<String> steps;
+  final LoanRole role;
+
+  Future _openLoanList(BuildContext context) async {
+    // Periksa pengguna sudah login
+    final loggedIn = await ensureLoggedIn(context);
+    if (!context.mounted || !loggedIn) return;
+
+    // Ambil token dari Auth
+    final token = context.read<AuthState>().token;
+    if (token == null || token.isEmpty) return;
+
+    Navigator.push( // Buka daftar transaksi
+      context,
+      MaterialPageRoute(
+        builder: (context) {
+          return LoanListPage(
+            role: role,
+            token: token,
+          );
+        },
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -58,23 +75,7 @@ class _LoanRole extends StatelessWidget {
       leading: Icon(icon),
       title: Text(title),
       trailing: const Icon(Icons.chevron_right),
-      onTap: () => Navigator.of(context).push<void>(
-        MaterialPageRoute<void>(
-          builder: (_) => Scaffold(
-            appBar: AppBar(title: Text(title)),
-            body: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                for (final step in steps)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Text(step),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
+      onTap: () => _openLoanList(context),
     );
   }
 }

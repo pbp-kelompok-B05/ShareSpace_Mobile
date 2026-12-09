@@ -1,11 +1,11 @@
 {
-    "name": "sharespace_mobile",
-    "short_name": "sharespace_mobile",
+    "name": "ShareSpace",
+    "short_name": "ShareSpace",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#216C4C",
+    "theme_color": "#216C4C",
+    "description": "Platform peminjaman barang berbasis komunitas.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

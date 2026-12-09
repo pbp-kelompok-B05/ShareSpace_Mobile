@@ -77,4 +77,41 @@ void main() {
 
     expect(find.textContaining('Tidak dapat terhubung'), findsOneWidget);
   });
+
+  testWidgets(
+      'saat offline setelah sebelumnya berhasil memuat, tampilkan data cache dengan banner',
+      (tester) async {
+    var offline = false;
+    final service = _service((request) async {
+      if (offline) throw http.ClientException('putus');
+      if (request.url.queryParameters['category'] == 'sports') {
+        return _ok([sampleItemJson(id: 2, name: 'Raket Badminton')]);
+      }
+      return _ok([sampleItemJson(id: 1, name: 'Tenda Dome')]);
+    });
+
+    await tester.pumpWidget(_app(service));
+    await tester.pumpAndSettle();
+    expect(find.text('Tenda Dome'), findsOneWidget);
+
+    // Pindah filter lalu kembali saat jaringan putus -> fallback ke cache.
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Olahraga'));
+    await tester.pumpAndSettle();
+    expect(find.text('Raket Badminton'), findsOneWidget);
+
+    offline = true;
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Semua'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tenda Dome'), findsOneWidget);
+    expect(find.textContaining('Menampilkan data tersimpan'), findsOneWidget);
+
+    // Saat jaringan pulih, Coba lagi menghilangkan banner offline.
+    offline = false;
+    await tester.tap(find.text('Coba lagi'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tenda Dome'), findsOneWidget);
+    expect(find.textContaining('Menampilkan data tersimpan'), findsNothing);
+  });
 }

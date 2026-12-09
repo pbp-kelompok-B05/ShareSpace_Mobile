@@ -3,8 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sharespace_mobile/features/items/presentation/items_page.dart';
 import 'package:sharespace_mobile/main.dart';
 import 'package:sharespace_mobile/screens/loan_screen.dart';
+import 'package:sharespace_mobile/screens/login_screen.dart';
 import 'package:sharespace_mobile/screens/review_screen.dart';
 import 'package:sharespace_mobile/widgets/app_drawer.dart';
+import 'package:sharespace_mobile/screens/cod_screen.dart';
 
 void main() {
   testWidgets('Kelima modul bisa dibuka dari drawer pada lebar 320 px', (
@@ -19,10 +21,8 @@ void main() {
 
     final pages = <AppModule, Finder>{
       AppModule.loans: find.byType(LoanScreen),
-      AppModule.auth: find.text('Masuk dan kelola akun ShareSpace.'),
-      AppModule.cod: find.text(
-        'Tentukan lokasi dan jadwal serah terima barang.',
-      ),
+      AppModule.auth: find.byType(LoginScreen),
+      AppModule.cod: find.byType(CodScreen),
       AppModule.reviews: find.byType(ReviewScreen),
       AppModule.items: find.byType(ItemsPage),
     };
