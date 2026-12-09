@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'sharespace_logo.dart';
+
 /// Modul aplikasi pada navigasi. Urutan mengikuti pembagian modul kelompok.
 enum AppModule {
   auth('Autentikasi & Akun', Icons.person_outline),
@@ -29,36 +31,61 @@ class AppDrawer extends StatelessWidget {
         padding: EdgeInsets.zero,
         children: [
           DrawerHeader(
-            decoration: BoxDecoration(color: scheme.primary),
+            decoration: BoxDecoration(
+              color: scheme.surface,
+              border: Border(bottom: BorderSide(color: scheme.outline)),
+            ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.end,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'ShareSpace',
-                  style: TextStyle(
-                    color: scheme.onPrimary,
-                    fontSize: 28,
-                    fontWeight: FontWeight.bold,
-                  ),
+                Row(
+                  children: [
+                    const ShareSpaceLogo(size: 40),
+                    const SizedBox(width: 12),
+                    Flexible(
+                      child: Text(
+                        'ShareSpace',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: scheme.onSurface,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 8),
                 Text(
                   'Pinjam barang, kurangi limbah.',
-                  style: TextStyle(color: scheme.onPrimary),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: scheme.onSurfaceVariant),
                 ),
               ],
             ),
           ),
           for (final module in AppModule.values)
-            ListTile(
-              leading: Icon(module.icon),
-              title: Text(module.title),
-              selected: module == selected,
-              onTap: () {
-                Navigator.pop(context); // tutup drawer
-                onSelect(module);
-              },
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+              child: ListTile(
+                leading: Icon(module.icon),
+                title: Text(
+                  module.title,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                selected: module == selected,
+                selectedColor: scheme.onSecondary,
+                selectedTileColor: scheme.secondary,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                onTap: () {
+                  Navigator.pop(context); // tutup drawer
+                  onSelect(module);
+                },
+              ),
             ),
         ],
       ),
