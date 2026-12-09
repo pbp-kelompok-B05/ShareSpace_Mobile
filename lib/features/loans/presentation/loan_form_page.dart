@@ -1,7 +1,11 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
+
 import '../data/loan_service.dart';
-import 'loan_recaptcha.dart' if (dart.library.js_interop) 'loan_recaptcha_web.dart';
+import 'loan_recaptcha.dart'
+    if (dart.library.js_interop) 'loan_recaptcha_web.dart';
+import '../data/loan_request.dart';
 
 class LoanFormPage extends StatefulWidget {
   const LoanFormPage({
@@ -11,6 +15,7 @@ class LoanFormPage extends StatefulWidget {
     this.initialDates,
     this.initialNotes,
     this.onSave,
+    this.service,
   });
 
   final int itemId;
@@ -18,6 +23,7 @@ class LoanFormPage extends StatefulWidget {
   final DateTimeRange? initialDates;
   final String? initialNotes;
   final Future Function(DateTimeRange dates, String notes)? onSave;
+  final LoanService? service;
 
   @override
   State<LoanFormPage> createState() => _LoanFormPageState();
@@ -35,7 +41,8 @@ class _LoanFormPageState extends State<LoanFormPage> {
   @override
   void initState() {
     super.initState();
-    _dates = widget.initialDates; // Tampilkan nilai yang sudah disimpan di Django
+    _dates =
+        widget.initialDates; // Tampilkan nilai yang sudah disimpan di Django
     _notesController.text = widget.initialNotes ?? '';
   }
 
@@ -54,8 +61,8 @@ class _LoanFormPageState extends State<LoanFormPage> {
       firstDate = originalStart;
     }
     final selectedDates = await showDateRangePicker(
-      context: context, 
-      firstDate: firstDate, 
+      context: context,
+      firstDate: firstDate,
       lastDate: DateTime(9999, 12, 31),
       initialDateRange: _dates,
     );
@@ -75,11 +82,115 @@ class _LoanFormPageState extends State<LoanFormPage> {
     return '$day/$month/${date.year}';
   }
 
+  // Validasi form
+  String? _validateForm() {
+    final dates = _dates;
+    final today = DateUtils.dateOnly(DateTime.now());
+    final isEditing = widget.onSave != null;
+
+    if (dates == null) {
+      return 'Pilih tanggal peminjaman terlebih dahulu.';
+    }
+
+    if (dates.start.isBefore(today) &&
+        dates.start != widget.initialDates?.start) {
+      return 'Tanggal mulai tidak boleh di masa lalu.';
+    }
+
+    if (dates.end.isBefore(dates.start)) {
+      return 'Tanggal pengembalian tidak boleh sebelum tanggal mulai.';
+    }
+
+    if (!isEditing && _recaptchaToken == null) {
+      return 'Selesaikan verifikasi reCAPTCHA terlebih dahulu.';
+    }
+
+    return null;
+  }
+
+  // Mengirim pengajuan baru
+  Future _createLoan() async {
+    if (_saving || _verifying) return;
+
+    final validationError = _validateForm();
+
+    if (validationError != null) {
+      setState(() {
+        _error = validationError;
+      });
+      return;
+    }
+
+    final service = widget.service;
+    final dates = _dates;
+    final token = _recaptchaToken;
+
+    if (service == null) {
+      setState(() {
+        _error = 'Layanan peminjaman belum tersedia.';
+      });
+      return;
+    }
+
+    if (dates == null || token == null) return;
+
+    setState(() {
+      _saving = true;
+      _error = null;
+      _resetRecaptcha();
+    });
+
+    try {
+      final LoanRequest loan = await service.createLoan(
+        itemId: widget.itemId,
+        startDate: dates.start,
+        dueDate: dates.end,
+        notes: _notesController.text,
+        recaptchaToken: token,
+      );
+
+      if (!mounted) return;
+
+      Navigator.pop(context, loan);
+    } on LoanApiException catch (error) {
+      if (!mounted) return;
+
+      if (error.statusCode == 201) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+
+        Navigator.pop(context);
+        return;
+      }
+
+      setState(() {
+        _error = error.message;
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+        });
+      }
+    }
+  }
+
+  // Menyimpan perubahan pengajuan
   Future _saveChanges() async {
+    if (_saving) return;
+
+    final validationError = _validateForm();
+    if (validationError != null) {
+      setState(() {
+        _error = validationError;
+      });
+      return;
+    }
+
     final dates = _dates;
     final save = widget.onSave;
 
-    if (_saving || dates == null || save == null) return;
+    if (dates == null || save == null) return;
 
     setState(() {
       _saving = true;
@@ -88,24 +199,23 @@ class _LoanFormPageState extends State<LoanFormPage> {
 
     try {
       await save(dates, _notesController.text);
-
-      if (mounted) {
-        Navigator.pop(context, 'Pengajuan berhasil diperbarui');
-      }
+      if (!mounted) return;
+      Navigator.pop(context, 'Pengajuan berhasil diperbarui.');
     } on LoanApiException catch (error) {
       if (!mounted) return;
       if (error.statusCode == 409 || error.statusCode == null) {
-        // Status sudah berubah atau hasil request belum pasti.
-        // Kembali ke halaman detail untuk mengambil data terbaru.
         Navigator.pop(context, error.message);
       } else {
-        // Misalkan tanggal tidak valid. Isian tetap ada untuk diperbaiki.
         setState(() {
-          () => _error = error.message;
+          _error = error.message;
         });
       }
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) {
+        setState(() {
+          _saving = false;
+        });
+      }
     }
   }
 
@@ -138,10 +248,7 @@ class _LoanFormPageState extends State<LoanFormPage> {
       });
 
       // Hapus token setelah 110 detik.
-      _recaptchaTimer = Timer(
-        const Duration(seconds: 110),
-        _expireRecaptcha,
-      );
+      _recaptchaTimer = Timer(const Duration(seconds: 110), _expireRecaptcha);
     } on TimeoutException {
       if (!mounted) return;
 
@@ -173,15 +280,45 @@ class _LoanFormPageState extends State<LoanFormPage> {
     });
   }
 
+  // Hapus token setelah digunakan
+  void _resetRecaptcha() {
+    _recaptchaTimer?.cancel();
+    _recaptchaToken = null;
+  }
+
+  // Tombol untuk membuat atau mengedit pengajuan
+  Widget _buildSubmitButton() {
+    final isEditing = widget.onSave != null;
+    VoidCallback? onPressed;
+    String buttonText;
+
+    if (isEditing) {
+      buttonText = 'Simpan perubahan';
+      if (!_saving) onPressed = _saveChanges;
+    } else {
+      buttonText = 'Kirim pengajuan';
+      if (!_saving &&
+          !_verifying &&
+          _dates != null &&
+          _recaptchaToken != null) {
+        onPressed = _createLoan;
+      }
+    }
+
+    return FilledButton(onPressed: onPressed, child: Text(buttonText));
+  }
+
   @override
   Widget build(BuildContext context) {
     final dates = _dates;
     final isEditing = widget.onSave != null;
-    
+
     return PopScope(
       canPop: !_saving,
       child: Scaffold(
-        appBar: AppBar(title: Text(isEditing? 'Edit Pengajuan' : 'Ajukan Peminjaman')),
+        appBar: AppBar(
+          title: Text(isEditing ? 'Edit Pengajuan' : 'Ajukan Peminjaman'),
+        ),
         body: ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -191,7 +328,7 @@ class _LoanFormPageState extends State<LoanFormPage> {
             ),
             const SizedBox(height: 16),
             OutlinedButton.icon(
-              onPressed: _saving ? null : _pickDates, 
+              onPressed: _saving ? null : _pickDates,
               icon: const Icon(Icons.calendar_month),
               label: Text(dates == null ? 'Pilih tanggal' : 'Ubah tanggal'),
             ),
@@ -211,38 +348,42 @@ class _LoanFormPageState extends State<LoanFormPage> {
               ),
             ),
             const SizedBox(height: 16),
-            if (!isEditing) _buildRecaptcha(), // Hanya jika membuat pengajuan baru
-            FilledButton(
-              onPressed: isEditing && !_saving ? _saveChanges : null, 
-              child: Text(isEditing ? 'Simpan perubahan' : 'Kirim pengajuan'),
-            ),
-            if (_saving) const Text('Menyimpan perubahan...'),
-            if (!isEditing) const Text('Pengiriman pengajuan belum tersedia.'),
-            if (_error != null) Text(
-              _error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            )
+            if (!isEditing && !_saving)
+              _buildRecaptcha(), // Hanya jika membuat pengajuan baru
+            const SizedBox(height: 16),
+            _buildSubmitButton(),
+            if (_saving) ...[
+              const SizedBox(height: 12),
+              const LinearProgressIndicator(),
+              const SizedBox(height: 8),
+              Text(
+                isEditing ? 'Menyimpan perubahan...' : 'Mengirim pengajuan...',
+                textAlign: TextAlign.center,
+              ),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ],
           ],
-        )
-      )
+        ),
+      ),
     );
   }
 
   // Tampilan tombol dan status reCAPTCHA.
   Widget _buildRecaptcha() {
     if (_verifying) {
-      return const Center(
-        child: CircularProgressIndicator(),
-      );
+      return const Center(child: CircularProgressIndicator());
     }
 
     if (_recaptchaToken != null) {
       return const Row(
         children: [
-          Icon(
-            Icons.check_circle,
-            color: Colors.green,
-          ),
+          Icon(Icons.check_circle, color: Colors.green),
           SizedBox(width: 8),
           Text('Verifikasi berhasil'),
         ],
@@ -255,4 +396,4 @@ class _LoanFormPageState extends State<LoanFormPage> {
       label: const Text('Verifikasi reCAPTCHA'),
     );
   }
-  }
+}
