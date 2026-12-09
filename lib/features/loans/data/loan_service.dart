@@ -100,10 +100,10 @@ class LoanApiException implements Exception {
 
 class LoanService {
   LoanService({
-    required http.Client client, 
+    required this._client, 
     this.token,
     this.onUnauthorized,
-  }) : _client = client;
+  });
 
   final http.Client _client;
   final String? token;
@@ -184,10 +184,13 @@ class LoanService {
         if (detail is String) return detail;
 
         // Django mengirim kesalahan filter sebagai {"status": ["..."]} atau {"role": ["..."]}.
-        for (final field in ['start_date', 'due_date', 'notes', 'status', 'role', 'non_field_errors']) {
+        for (final field in ['item', 'start_date', 'due_date', 'notes', 'status', 'role', 'non_field_errors']) {
           final errors = body[field];
           if (errors is List && errors.isNotEmpty) {
             return errors.first.toString();
+          }
+          if (errors is String && errors.isNotEmpty) {
+            return errors;
           }
         }
       }
@@ -196,8 +199,11 @@ class LoanService {
     }
 
     return switch (response.statusCode) {
+      400 => 'Data pengajuan tidak valid.',
       403 => 'Akses ditolak. Periksa sesi login dan izin akun.',
       404 => 'Data transaksi atau halaman tidak ditemukan.',
+      409 => 'Status transaksi atau ketersediaan barang telah berubah.',
+      503 => 'Layanan sedang tidak tersedia.',
       _ => 'Gagal mengambil transaksi (HTTP ${response.statusCode}).',
     };
   }
@@ -224,6 +230,62 @@ class LoanService {
     return '$year-$month-$day';
   }
 
+  // Membuat pengajuan peminjaman.
+  Future<LoanRequest> createLoan({
+    required int itemId,
+    required DateTime startDate,
+    required DateTime dueDate,
+    required String notes,
+    required String recaptchaToken,
+  }) async {
+    // Pastikan pengguna sudah menyelesaikan reCAPTCHA.
+    if (recaptchaToken.trim().isEmpty) {
+      throw const LoanApiException(
+        'Selesaikan verifikasi reCAPTCHA terlebih dahulu.',
+      );
+    }
+
+    // Siapkan data yang akan dikirim ke Django.
+    final body = {
+      'item': itemId,
+      'start_date': _formatApiDate(startDate),
+      'due_date': _formatApiDate(dueDate),
+      'notes': notes.trim(),
+      'g-recaptcha-response': recaptchaToken.trim(),
+    };
+
+    // Kirim pengajuan menggunakan metode POST.
+    final response = await _checkChange(
+      _client.post(
+        _loansUri,
+        headers: _writeHeaders(_loansUri),
+        body: jsonEncode(body),
+      ),
+      expectedStatus: 201,
+    );
+
+    // Ubah respons Django menjadi objek LoanRequest.
+    try {
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+
+      return LoanRequest.fromJson(
+        data as Map<String, dynamic>,
+      );
+    } on FormatException {
+      throw const LoanApiException(
+        'Pengajuan berhasil dibuat, tetapi respons tidak dapat dibaca. '
+        'Periksa daftar transaksi.',
+        statusCode: 201,
+      );
+    } on TypeError {
+      throw const LoanApiException(
+        'Pengajuan berhasil dibuat, tetapi struktur data tidak sesuai. '
+        'Periksa daftar transaksi.',
+        statusCode: 201,
+      );
+    }
+  }
+
   // Edit tanggal dan catatan satu pengajuan
   Future updateLoan({
     required String loanId,
@@ -246,7 +308,7 @@ class LoanService {
   }
 
   // Periksa hasil request (200 berhasil)
-  Future _checkChange(Future request) async {
+  Future _checkChange(Future request, {int expectedStatus = 200}) async {
     final http.Response response;
 
     try {
