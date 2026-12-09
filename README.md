@@ -210,8 +210,8 @@ Lapisan `data/` tidak bergantung pada widget, sehingga diuji terpisah dengan HTT
 
 ### Status dan keterbatasan
 
-- `ItemsPage` sudah tersambung dengan `AuthState` (Modul 1) di `AppShell`: header `Authorization: Token <token>` disuntikkan lewat `authHeaders`, tombol `Masuk` pada tab Barang Saya mengarah ke layar login, dan tombol Edit/Hapus disembunyikan untuk non-pemilik berdasarkan `currentUserId`/`currentUsername`. `ItemService` menangani respons `401` (token tidak valid / belum login) maupun `403` anonim.
-- Di sisi backend Django, endpoint `/api/v1/items/` perlu menerima `TokenAuthentication` selain `SessionAuthentication` agar operasi tulis dan `/api/v1/items/mine/` dari aplikasi mobile berjalan penuh.
+- `ItemsPage` sudah tersambung dengan `AuthState` (Modul 1) di `AppShell`: header `Authorization: Token <token>` disuntikkan lewat `authHeaders`, tombol `Masuk` pada tab Barang Saya serta FAB `Tambah barang` (saat belum login) mengarah ke layar login, dan tombol Edit/Hapus disembunyikan bagi tamu belum login maupun pengguna non-pemilik berdasarkan `isAuthenticated`, `currentUserId`, dan `currentUsername`. `ItemService` menangani respons `401` (`TokenAuthentication`) maupun `403` (`SessionAuthentication` / bukan pemilik).
+- Di sisi backend Django, endpoint `/api/v1/items/` mendukung `TokenAuthentication` (untuk aplikasi mobile) sekaligus `SessionAuthentication` + CSRF (untuk situs web).
 - Cache bersifat sementara di memori (hilang saat aplikasi ditutup penuh); unggah foto tidak termasuk cakupan saat ini.
 
 ### Menjalankan test Modul 2
