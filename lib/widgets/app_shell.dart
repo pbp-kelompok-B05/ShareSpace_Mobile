@@ -8,6 +8,7 @@ import '../screens/loan_screen.dart';
 import '../screens/login_screen.dart';
 import '../screens/review_screen.dart';
 import '../services/auth_state.dart';
+import '../widgets/auth_guard.dart';
 import 'app_drawer.dart';
 
 /// Kerangka aplikasi: AppBar + drawer + halaman modul terpilih.
@@ -29,7 +30,11 @@ class _AppShellState extends State<AppShell> {
               : const LoginScreen(showAppBar: false),
         AppModule.items => const ItemsPage(),
         AppModule.loans => const LoanScreen(showAppBar: false),
-        AppModule.cod => const CodScreen(),
+        AppModule.cod => CodScreen(
+          onLoginRequested: () {
+            ensureLoggedIn(context);
+          },
+        ),
         AppModule.reviews => const ReviewScreen(),
       };
 

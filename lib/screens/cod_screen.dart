@@ -10,7 +10,7 @@ import '../features/cod/presentation/location_form.dart';
 import '../features/cod/presentation/place_search_panel.dart';
 import '../services/auth_state.dart';
 
-/// Halaman utama Peta Lokasi COD (mode uji koneksi: dapat berjalan tanpa login).
+/// Halaman utama Peta Lokasi COD. Tamu (belum login) hanya melihat ajakan masuk.
 class CodScreen extends StatefulWidget {
   const CodScreen({
     super.key,
@@ -21,7 +21,8 @@ class CodScreen extends StatefulWidget {
     this.initialCenterLatitude = -6.362233,
     this.initialCenterLongitude = 106.829469,
     this.showHeaderActionBar = true,
-    this.allowUnauthenticatedTest = true,
+    this.allowUnauthenticatedTest = false,
+    this.onLoginRequested,
   });
 
   final String? token;
@@ -32,9 +33,13 @@ class CodScreen extends StatefulWidget {
   final double initialCenterLongitude;
   final bool showHeaderActionBar;
 
-  /// Jika `true`, tombol/form/pencarian tetap aktif meski token kosong
-  /// agar koneksi ke Django bisa langsung diuji tanpa login.
+  /// Hanya untuk uji koneksi: jika `true`, tombol/form/pencarian tetap aktif
+  /// meski token kosong. Biarkan `false` di aplikasi sebenarnya.
   final bool allowUnauthenticatedTest;
+
+  /// Dipanggil saat tamu menekan tombol "Masuk" pada ajakan login.
+  /// Jika null, tombol tidak ditampilkan.
+  final VoidCallback? onLoginRequested;
 
   @override
   State<CodScreen> createState() => _CodScreenState();
@@ -135,6 +140,20 @@ class _CodScreenState extends State<CodScreen> {
     _resolvedUserId = nextUserId;
     _resolvedIsStaff = nextIsStaff;
 
+    if (tokenChanged && _activeToken.isEmpty && _hasInitialLoadTriggered) {
+      // Pengguna keluar: buang data sesi sebelumnya.
+      _locations = const [];
+      _locationsError = null;
+      _selectedLocation = null;
+      _placePage = null;
+      _places = const [];
+      _placesError = null;
+      _showForm = false;
+      _formInitialLocation = null;
+      _pickedLatitude = null;
+      _pickedLongitude = null;
+    }
+
     if (!_hasInitialLoadTriggered || tokenChanged) {
       _hasInitialLoadTriggered = true;
       if (_activeToken.isNotEmpty || widget.allowUnauthenticatedTest) {
@@ -157,6 +176,11 @@ class _CodScreenState extends State<CodScreen> {
     if (userId == null || location.createdBy == null) return false;
     return location.createdBy == userId;
   }
+
+  /// Pesan galat siap tampil. Galat login tidak menampilkan kode status mentah.
+  String _describeError(CodApiException e) => e.loginRequired
+      ? 'Sesi login tidak valid atau sudah berakhir. Silakan masuk kembali.'
+      : '${e.message} (status: ${e.statusCode})';
 
   void _showSnackBar(String message, {bool isError = false}) {
     if (!mounted) return;
@@ -203,7 +227,7 @@ class _CodScreenState extends State<CodScreen> {
     } on CodApiException catch (e) {
       if (!mounted) return;
       setState(() {
-        _locationsError = '${e.message} (status: ${e.statusCode})';
+        _locationsError = _describeError(e);
       });
     } finally {
       if (mounted) {
@@ -250,7 +274,7 @@ class _CodScreenState extends State<CodScreen> {
     } on CodApiException catch (e) {
       if (!mounted) return;
       setState(() {
-        _placesError = '${e.message} (status: ${e.statusCode})';
+        _placesError = _describeError(e);
       });
     } finally {
       if (mounted) {
@@ -284,7 +308,7 @@ class _CodScreenState extends State<CodScreen> {
       });
     } on CodApiException catch (e) {
       if (!mounted) return;
-      _showSnackBar('${e.message} (status: ${e.statusCode})', isError: true);
+      _showSnackBar(_describeError(e), isError: true);
     } finally {
       if (mounted) {
         setState(() {
@@ -386,7 +410,7 @@ class _CodScreenState extends State<CodScreen> {
       );
     } on CodApiException catch (e) {
       if (!mounted) return;
-      _showSnackBar('${e.message} (status: ${e.statusCode})', isError: true);
+      _showSnackBar(_describeError(e), isError: true);
     } finally {
       if (mounted) {
         setState(() {
@@ -448,7 +472,7 @@ class _CodScreenState extends State<CodScreen> {
       if (!mounted) return;
       final msg = e.statusCode == 409
           ? 'Lokasi masih digunakan dalam jadwal COD sehingga tidak bisa dihapus.'
-          : '${e.message} (status: ${e.statusCode})';
+          : _describeError(e);
       _showSnackBar(msg, isError: true);
     } finally {
       if (mounted) {
@@ -469,6 +493,95 @@ class _CodScreenState extends State<CodScreen> {
     }).toList();
   }
 
+  /// Judul halaman. Tombol ditaruh di bawah judul (dalam [Wrap]) agar tidak
+  /// overflow pada layar sempit (320 px).
+  Widget _buildHeader(ThemeData theme, bool canInteract) {
+    final colorScheme = theme.colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Peta Lokasi COD',
+          style: theme.textTheme.headlineSmall?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Temukan titik pertemuan yang nyaman untuk pengambilan '
+          'dan pengembalian barang komunitas.',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: colorScheme.onSurfaceVariant,
+          ),
+        ),
+        if (canInteract) ...[
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              FilledButton.icon(
+                onPressed: () => _openCreateForm(),
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('Tambah Lokasi'),
+              ),
+              IconButton(
+                onPressed: _isLoadingLocations ? null : _loadLocations,
+                tooltip: 'Muat ulang lokasi',
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// Ajakan masuk untuk tamu.
+  Widget _buildLoginPrompt(ThemeData theme) {
+    final colorScheme = theme.colorScheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.lock_outline, color: colorScheme.primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Masuk untuk melanjutkan',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Lokasi COD hanya dapat dilihat dan dikelola setelah masuk '
+              'ke akun ShareSpace.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+            if (widget.onLoginRequested != null) ...[
+              const SizedBox(height: 12),
+              FilledButton(
+                onPressed: widget.onLoginRequested,
+                child: const Text('Masuk'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     Provider.of<AuthState?>(context);
@@ -479,6 +592,20 @@ class _CodScreenState extends State<CodScreen> {
     final canInteract =
         _activeToken.isNotEmpty || widget.allowUnauthenticatedTest;
 
+    // Tamu: hanya ajakan masuk, tanpa memanggil API sama sekali.
+    if (!canInteract) {
+      return ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (widget.showHeaderActionBar) ...[
+            _buildHeader(theme, false),
+            const SizedBox(height: 14),
+          ],
+          _buildLoginPrompt(theme),
+        ],
+      );
+    }
+
     return RefreshIndicator(
       onRefresh: _loadLocations,
       child: ListView(
@@ -486,45 +613,7 @@ class _CodScreenState extends State<CodScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           if (widget.showHeaderActionBar) ...[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Peta Lokasi COD',
-                        style: theme.textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Temukan titik pertemuan yang nyaman untuk pengambilan '
-                        'dan pengembalian barang komunitas.',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                IconButton(
-                  onPressed: (!canInteract || _isLoadingLocations)
-                      ? null
-                      : _loadLocations,
-                  tooltip: 'Muat ulang lokasi',
-                  icon: const Icon(Icons.refresh),
-                ),
-                FilledButton.icon(
-                  onPressed: canInteract ? () => _openCreateForm() : null,
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Tambah Lokasi'),
-                ),
-              ],
-            ),
+            _buildHeader(theme, canInteract),
             const SizedBox(height: 14),
           ],
 
