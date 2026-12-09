@@ -210,8 +210,8 @@ Lapisan `data/` tidak bergantung pada widget, sehingga diuji terpisah dengan HTT
 
 ### Status dan keterbatasan
 
-- Menambah, mengubah, menghapus barang, dan tab Barang Saya membutuhkan sesi login Django (cookie sesi dan header `X-CSRFToken`). Cara login dari aplikasi belum tersambung, sehingga saat ini server membalas 403 dan app menampilkan "Silakan login terlebih dahulu". Header autentikasi disuntikkan lewat parameter `authHeaders` pada `ItemService`, jadi cara login bisa dipasang tanpa mengubah layer data.
-- Tombol Edit dan Hapus otomatis disembunyikan untuk non-pemilik apabila `currentUserId`/`isStaff` disuntikkan ke `ItemsPage` (saat sesi login belum tersambung, tombol tetap tampil dan server memutuskan lewat 403).
+- `ItemsPage` sudah tersambung dengan `AuthState` (Modul 1) di `AppShell`: header `Authorization: Token <token>` disuntikkan lewat `authHeaders`, tombol `Masuk` pada tab Barang Saya mengarah ke layar login, dan tombol Edit/Hapus disembunyikan untuk non-pemilik berdasarkan `currentUserId`/`currentUsername`. `ItemService` menangani respons `401` (token tidak valid / belum login) maupun `403` anonim.
+- Di sisi backend Django, endpoint `/api/v1/items/` perlu menerima `TokenAuthentication` selain `SessionAuthentication` agar operasi tulis dan `/api/v1/items/mine/` dari aplikasi mobile berjalan penuh.
 - Cache bersifat sementara di memori (hilang saat aplikasi ditutup penuh); unggah foto tidak termasuk cakupan saat ini.
 
 ### Menjalankan test Modul 2
@@ -243,6 +243,12 @@ flutter run --dart-define=API_BASE_URL=https://maximus-quinn-sharespace.pws.cs.u
 - **APK:** menyusul setelah rilis.
 
 ## Penggunaan AI
+
+### Modul 2 — Katalog & Manajemen Barang (Matthew Raeann Alexandra)
+
+- **Alat yang digunakan:** Claude Code (Claude Desktop) dan Antigravity (Gemini).
+- **Cakupan bantuan AI:** perancangan kerangka awal aplikasi (`AppShell`, `AppDrawer`, `AppTheme`, `ApiConfig`), implementasi lapisan data (`Item`, `ItemDraft`, `ItemCache`, `ItemService`) dan UI Modul 2 (`ItemsPage`, `ItemDetailPage`, `ItemFormPage`, `ItemsFilterBar`, `ItemsListView`), penyusunan unit/widget test dengan `MockClient`, integrasi `AuthState` di `AppShell`, serta asistensi review PR.
+- **Verifikasi & keterbatasan:** seluruh kode ditinjau, disesuaikan dengan kontrak serializer/view Django di repo `ShareSpace`, dan diverifikasi melalui `flutter analyze` serta rangkaian `flutter test`. Beberapa koreksi yang ditemukan saat pengujian (mis. `PopScope.canPop` saat form berubah, `ParentDataWidget` pada tata letak satu kolom, dan penyesuaian penanganan `401`/`403`) diperbaiki sebelum penggabungan ke `dev`.
 
 ### Maximus Quinn Hertada — Modul 5 (Review, Reputasi & Laporan)
 
