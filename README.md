@@ -23,6 +23,7 @@
 | --- | --- |
 | APK terbaru | [Unduh `sharespace.apk`](https://github.com/pbp-kelompok-B05/ShareSpace_Mobile/releases/latest/download/sharespace.apk) · [semua rilis](https://github.com/pbp-kelompok-B05/ShareSpace_Mobile/releases) |
 | Desain Figma | [Folder desain ShareSpace Mobile](https://www.figma.com/files/folder/655547835) |
+| Video promosi (bonus) | [Tonton di Google Drive](https://drive.google.com/file/d/1jFwJB0m0xwOVGkPsuMzUjQeqXSVRjW_o/view?usp=sharing) |
 | Situs web (PWS) | [maximus-quinn-sharespace.pws.cs.ui.ac.id](https://maximus-quinn-sharespace.pws.cs.ui.ac.id/) |
 | Repositori backend | [pbp-kelompok-B05/ShareSpace](https://github.com/pbp-kelompok-B05/ShareSpace) |
 
