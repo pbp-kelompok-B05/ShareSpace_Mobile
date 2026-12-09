@@ -105,6 +105,26 @@ class AuthState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Menonaktifkan akun pengguna saat ini lalu membersihkan sesi lokal.
+  Future<String> deactivateAccount() async {
+    final current = _token;
+    if (current == null) {
+      throw const AuthApiException(
+        401,
+        'Sesi tidak valid. Silakan masuk kembali.',
+      );
+    }
+
+    final detail = await _apiClient.deactivateAccount(token: current);
+    _token = null;
+    _username = null;
+    _cachedProfile = null;
+    _isLoadingProfile = false;
+    _profileError = null;
+    notifyListeners();
+    return detail;
+  }
+
   Future<void> logout() async {
     final current = _token;
     if (current == null) return;

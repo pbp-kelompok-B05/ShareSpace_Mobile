@@ -121,6 +121,26 @@ class AuthApiClient {
     _ensureSuccess(response);
   }
 
+  Future<String> deactivateAccount({required String token}) async {
+    final response = await _send(
+      () => _client.post(
+        _uri(ApiConfig.authDeactivatePath),
+        headers: {
+          'Accept': 'application/json',
+          'Authorization': 'Token $token',
+        },
+      ),
+    );
+    _ensureSuccess(response);
+    final decoded =
+        jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    final detail = decoded['detail'];
+    if (detail is String && detail.isNotEmpty) {
+      return detail;
+    }
+    return 'Akun Anda telah berhasil dinonaktifkan.';
+  }
+
   Future<UserProfile> fetchMyProfile({required String token}) async {
     final response = await _send(
       () => _client.get(

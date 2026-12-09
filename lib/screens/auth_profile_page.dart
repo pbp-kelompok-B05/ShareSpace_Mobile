@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models/user_profile.dart';
+import '../services/auth_api_client.dart';
 import '../services/auth_state.dart';
 import 'auth_profile_form.dart';
 import 'public_profiles_screen.dart';
@@ -86,6 +87,49 @@ class _AuthProfilePageState extends State<AuthProfilePage> {
         builder: (context) => const PublicProfilesScreen(),
       ),
     );
+  }
+
+  Future<void> _confirmDeactivateAccount(UserProfile profile) async {
+    final scheme = Theme.of(context).colorScheme;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Nonaktifkan akun?'),
+        content: Text(
+          'Akun @${profile.username} akan dinonaktifkan dan Anda akan keluar dari sesi ini. '
+          'Untuk mengaktifkan kembali akun, Anda dapat menghubungi admin melalui Bantuan Kendala Login.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: scheme.error,
+              foregroundColor: scheme.onError,
+            ),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Ya, Nonaktifkan'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    try {
+      final detail = await context.read<AuthState>().deactivateAccount();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(detail)));
+    } on AuthApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(e.message)));
+    }
   }
 
   Widget _buildAvatar(
@@ -451,6 +495,20 @@ class _AuthProfilePageState extends State<AuthProfilePage> {
           onPressed: _openDirectory,
           icon: const Icon(Icons.person_search_outlined),
           label: const Text('Cari Pengguna ShareSpace'),
+        ),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            foregroundColor: scheme.error,
+            side: BorderSide(color: scheme.error),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(9),
+            ),
+          ),
+          onPressed: () => _confirmDeactivateAccount(profile),
+          icon: const Icon(Icons.person_off_outlined),
+          label: const Text('Nonaktifkan akun'),
         ),
       ],
     );

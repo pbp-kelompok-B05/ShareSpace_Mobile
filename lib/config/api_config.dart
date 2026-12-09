@@ -35,6 +35,7 @@ class ApiConfig {
   static const String authRegisterPath = '/api/v1/auth/register/';
   static const String authGooglePath = '/api/v1/auth/google/';
   static const String authLogoutPath = '/api/v1/auth/logout/';
+  static const String authDeactivatePath = '/api/v1/auth/deactivate/';
   static const String authProfilesPath = '/api/v1/auth/profiles/';
   static const String authProfileMePath = '/api/v1/auth/profiles/me/';
   static const String authHelpRequestsPath = '/api/v1/auth/help-requests/';
